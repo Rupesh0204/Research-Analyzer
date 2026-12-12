@@ -1,4 +1,5 @@
 import DashLayout from '@/components/DashLayout'
+import MaintenanceBanner from '@/components/dashboard/MaintenanceBanner'
 import { createServerSupabase, getOrCreateProfile } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
@@ -30,8 +31,10 @@ export default async function DashboardPage() {
   const card: React.CSSProperties = { background: '#1a1a1d', border: '1px solid #2e2e34', borderRadius: 12, padding: 20 }
 
   return (
-    <DashLayout>
-      <div style={{ padding: 32, maxWidth: 960, margin: '0 auto' }}>
+  <DashLayout>
+    <div style={{ padding: 32, maxWidth: 960, margin: '0 auto' }}>
+
+      <MaintenanceBanner />
         <h1 style={{ fontSize: 26, fontWeight: 700, marginBottom: 4 }}>
           Welcome back, <span style={{ color: '#f59e0b' }}>{profile.full_name?.split(' ')[0] || profile.email.split('@')[0]}</span> 👋
         </h1>

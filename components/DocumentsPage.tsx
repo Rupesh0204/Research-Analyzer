@@ -4,6 +4,7 @@ import { useDropzone } from 'react-dropzone'
 import toast from 'react-hot-toast'
 import Link from 'next/link'
 import ResearchPanel from '@/components/ResearchPanel'
+import { supabase } from '@/lib/supabase/client'
 
 interface Doc { id: string; title: string; original_filename: string; file_type: string; file_size: number; chunk_count: number; status: string; created_at: string }
 interface Profile { id: string; email: string; plan: string; credits: number; full_name: string | null }
@@ -33,14 +34,34 @@ export default function DocumentsPage({ profile, initialDocs, maxDocs }: { profi
     if (rejected.length) { toast.error('Invalid file. Use PDF, TXT, or MD (max ' + (profile.plan === 'premium' ? '20' : '5') + 'MB)'); return }
     const file = accepted[0]; if (!file) return
     if (!canUpload) { toast.error(`Limit reached (${activeDocs}/${maxDocs}). ${profile.plan === 'free' ? 'Upgrade for 3 docs.' : ''}`); return }
-    setUploading(true); setUploadStep('Extracting text…')
+    setUploading(true); setUploadStep('Uploading file…')
     const tid = toast.loading(`Processing "${file.name}"…`)
     try {
-      setUploadStep('Generating embeddings…')
-      const fd = new FormData(); fd.append('file', file)
-      const res = await fetch('/api/documents/upload', { method: 'POST', body: fd })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      // Step 1: upload the file straight to Supabase Storage (skips Vercel's 4.5 MB limit)
+      const ext = file.name.split('.').pop()?.toLowerCase() || ''
+      const contentTypes: Record<string, string> = { pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown' }
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.user) throw new Error('Please log in again')
+      // Safe storage name (no spaces or special characters); original name is sent separately
+      const storagePath = `${session.user.id}/${Date.now()}-${crypto.randomUUID()}.${ext}`
+      const { error: upErr } = await supabase.storage.from('documents').upload(storagePath, file, {
+        contentType: contentTypes[ext] || 'application/octet-stream',
+        upsert: false,
+      })
+      if (upErr) throw new Error(`File upload failed: ${upErr.message}`)
+
+      // Step 2: tell the server to read, chunk and index that stored file
+      setUploadStep('Reading and indexing…')
+      const res = await fetch('/api/documents/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storagePath, filename: file.name }),
+      })
+      // Read as text first, so a non-JSON server reply never crashes the page
+      const raw = await res.text()
+      let data: any = null
+      try { data = JSON.parse(raw) } catch {}
+      if (!res.ok) throw new Error(data?.error || `Server error (${res.status}). Please try again.`)
       toast.success(data.message, { id: tid, duration: 5000 })
       setDocs(prev => [data.document, ...prev])
       setSelected(data.document)

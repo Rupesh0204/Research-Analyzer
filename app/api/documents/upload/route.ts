@@ -1,5 +1,8 @@
 // POST /api/documents/upload
-// Accepts multipart/form-data with a single 'file' field
+// Step 2 of the upload flow. The browser has already uploaded the file
+// straight to Supabase Storage (so Vercel's 4.5 MB request limit does not apply).
+// This route receives only JSON: { storagePath, filename }
+// It then reads the file from storage, extracts text, chunks, embeds and saves.
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { createAdminSupabase } from '@/lib/supabase/server'
@@ -7,13 +10,46 @@ import { extractTextFromFile, validateFileSize } from '@/lib/ai/document-process
 import { indexDocument } from '@/lib/ai/rag-pipeline'
 import { PLAN_LIMITS } from '@/types'
 
+const BUCKET = 'documents'
+
 export async function POST(request: NextRequest) {
+  const adminSupabase = createAdminSupabase()
+
+  // Deletes the uploaded file when we reject it, so no orphan files are left behind
+  const removeStoredFile = async (path: string) => {
+    const { error } = await adminSupabase.storage.from(BUCKET).remove([path])
+    if (error) console.error('Could not remove stored file:', error.message)
+  }
+
+  let storagePath = ''
+
   try {
     const supabase = createServerSupabase()
     const { data: { user }, error: authError } = await supabase.auth.getUser()
 
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    // Read the small JSON message from the browser
+    let body: { storagePath?: string; filename?: string }
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
+    }
+
+    const filename = (body.filename || '').trim()
+    storagePath = (body.storagePath || '').trim()
+
+    // Security: the file must be inside this user's own folder
+    if (
+      !storagePath ||
+      !filename ||
+      !storagePath.startsWith(`${user.id}/`) ||
+      storagePath.includes('..')
+    ) {
+      return NextResponse.json({ error: 'Invalid file path' }, { status: 400 })
     }
 
     // Load user profile
@@ -24,6 +60,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (profileErr || !profile) {
+      await removeStoredFile(storagePath)
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
     }
 
@@ -36,6 +73,7 @@ export async function POST(request: NextRequest) {
 
     const maxDocs = PLAN_LIMITS[profile.plan].max_documents
     if ((count || 0) >= maxDocs) {
+      await removeStoredFile(storagePath)
       return NextResponse.json(
         {
           error: `Document limit reached (${count}/${maxDocs}). ${
@@ -48,34 +86,41 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Parse the uploaded file
-    const formData = await request.formData()
-    const file = formData.get('file') as File | null
-
-    if (!file) {
-      return NextResponse.json({ error: 'No file provided' }, { status: 400 })
-    }
-
-    const fileExt = file.name.split('.').pop()?.toLowerCase() || ''
+    const fileExt = filename.split('.').pop()?.toLowerCase() || ''
     if (!['pdf', 'txt', 'md'].includes(fileExt)) {
+      await removeStoredFile(storagePath)
       return NextResponse.json(
         { error: 'Unsupported file type. Please upload a PDF, TXT, or MD file.' },
         { status: 400 }
       )
     }
 
-    // Validate file size against plan limits
-    const sizeCheck = validateFileSize(file.size, profile.plan)
+    // Read the file from storage
+    const { data: blob, error: downloadErr } = await adminSupabase.storage
+      .from(BUCKET)
+      .download(storagePath)
+
+    if (downloadErr || !blob) {
+      return NextResponse.json(
+        { error: 'Uploaded file was not found. Please try uploading again.' },
+        { status: 404 }
+      )
+    }
+
+    // Validate real file size against plan limits (never trust the browser)
+    const sizeCheck = validateFileSize(blob.size, profile.plan)
     if (!sizeCheck.valid) {
+      await removeStoredFile(storagePath)
       return NextResponse.json({ error: sizeCheck.message }, { status: 400 })
     }
 
-    // Read and extract text
-    const buffer = Buffer.from(await file.arrayBuffer())
+    // Extract text
+    const buffer = Buffer.from(await blob.arrayBuffer())
     let rawText: string
     try {
       rawText = await extractTextFromFile(buffer, fileExt)
     } catch (extractErr) {
+      await removeStoredFile(storagePath)
       return NextResponse.json(
         {
           error: `Could not read file: ${
@@ -88,6 +133,7 @@ export async function POST(request: NextRequest) {
 
     const cleanedText = rawText.trim()
     if (cleanedText.length < 100) {
+      await removeStoredFile(storagePath)
       return NextResponse.json(
         { error: 'Document contains too little text (minimum 100 characters)' },
         { status: 422 }
@@ -95,13 +141,11 @@ export async function POST(request: NextRequest) {
     }
 
     // Derive a readable title from filename
-    const title = file.name
+    const title = filename
       .replace(/\.[^/.]+$/, '')
       .replace(/[-_]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-
-    const adminSupabase = createAdminSupabase()
 
     // Create the document record with status 'processing'
     const { data: doc, error: docErr } = await adminSupabase
@@ -109,9 +153,10 @@ export async function POST(request: NextRequest) {
       .insert({
         user_id: user.id,
         title: title.slice(0, 200),
-        original_filename: file.name,
+        original_filename: filename,
         file_type: fileExt as 'pdf' | 'txt' | 'md',
-        file_size: file.size,
+        file_size: blob.size,
+        storage_path: storagePath,
         raw_text: cleanedText.substring(0, 50_000), // cap stored text at 50K chars
         status: 'processing',
         chunk_count: 0,
@@ -137,7 +182,7 @@ export async function POST(request: NextRequest) {
         message: `"${title}" processed successfully (${chunkCount} semantic chunks indexed)`,
       })
     } catch (indexErr) {
-      // Mark doc as errored so user can retry
+      // Mark doc as errored (file stays in storage so it can be retried later)
       await adminSupabase
         .from('documents')
         .update({ status: 'error' })

@@ -1,6 +1,6 @@
 // =============================================
 // LLM Module - Google Gemini (Free API)
-// Fallback: Groq (also free)
+// Order: Gemini main model -> Gemini fallback model -> Groq
 // =============================================
 
 import { ResearchResult } from '@/types'
@@ -10,7 +10,13 @@ const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 // Model names come from environment settings so a retired model
 // can be replaced from Vercel without any code change.
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.1-8b-instant'
+const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.6-flash'
+const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b'
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Temporary errors worth retrying (overload / rate limit / server hiccup)
+const RETRYABLE_STATUS = [429, 500, 502, 503, 504]
 
 // =============================================
 // PROMPT ENGINEERING
@@ -89,7 +95,10 @@ async function callGemini(prompt: string, model: string): Promise<string> {
 
   if (!response.ok) {
     const err = (await response.text()).slice(0, 300)
-    throw new Error(`Gemini API error (${response.status}) [${model}]: ${err}`)
+    throw Object.assign(
+      new Error(`Gemini API error (${response.status}) [${model}]: ${err}`),
+      { status: response.status }
+    )
   }
 
   const data = await response.json()
@@ -103,6 +112,26 @@ async function callGemini(prompt: string, model: string): Promise<string> {
   return text
 }
 
+// Calls Gemini and retries temporary errors (like 503 "high demand")
+async function callGeminiWithRetry(
+  prompt: string,
+  model: string,
+  maxAttempts: number
+): Promise<string> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await callGemini(prompt, model)
+    } catch (error) {
+      const status = (error as { status?: number }).status
+      const retryable = status !== undefined && RETRYABLE_STATUS.includes(status)
+      if (!retryable || attempt === maxAttempts) throw error
+      console.warn(`Gemini ${model} busy (${status}), retry ${attempt}/${maxAttempts - 1}`)
+      await sleep(2000 * attempt)
+    }
+  }
+  throw new Error(`Gemini failed [${model}]`)
+}
+
 // =============================================
 // GROQ FALLBACK
 // =============================================
@@ -110,26 +139,39 @@ async function callGroq(prompt: string): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) throw new Error('GROQ_API_KEY not set')
 
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: GROQ_MODEL,
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a research analyst. Always respond with valid JSON only.',
-        },
-        { role: 'user', content: prompt },
-      ],
-      temperature: 0.2,
-      max_tokens: 2048,
-      response_format: { type: 'json_object' },
-    }),
-  })
+  const isGptOss = GROQ_MODEL.startsWith('openai/gpt-oss')
+
+  const send = (simple: boolean) =>
+    fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        messages: [
+          {
+            role: 'system',
+            content: 'You are a research analyst. Always respond with valid JSON only.',
+          },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.2,
+        // gpt-oss models "think" first and thinking uses tokens, so keep this roomy
+        max_completion_tokens: 8192,
+        ...(isGptOss && !simple ? { reasoning_effort: 'low' } : {}),
+        ...(!simple ? { response_format: { type: 'json_object' } } : {}),
+      }),
+    })
+
+  let response = await send(false)
+
+  // If the model rejects the extra options, try again with a plain request
+  if (response.status === 400) {
+    console.warn(`Groq rejected options for ${GROQ_MODEL}, retrying plain request`)
+    response = await send(true)
+  }
 
   if (!response.ok) {
     const err = (await response.text()).slice(0, 300)
@@ -137,7 +179,9 @@ async function callGroq(prompt: string): Promise<string> {
   }
 
   const data = await response.json()
-  return data.choices[0].message.content
+  const content = data?.choices?.[0]?.message?.content
+  if (!content) throw new Error(`No response from Groq [${GROQ_MODEL}]`)
+  return content
 }
 
 // =============================================
@@ -154,30 +198,44 @@ export async function generateResearchReport(
     .join('\n\n')
   
   const prompt = buildResearchPrompt(query, context)
-  
-  // Same free Gemini model for every plan (Pro models are not free).
-  // Plan differences are handled by limits and features, not by model.
-  const geminiModel = GEMINI_MODEL
-  
-  let rawResponse: string
-  let modelUsed: string
 
-  try {
-    rawResponse = await callGemini(prompt, geminiModel)
-    modelUsed = geminiModel
-  } catch (geminiError) {
-    console.error('Gemini failed, trying Groq fallback:', String(geminiError))
+  // Same free models for every plan (Pro models are not free).
+  // Plan differences are handled by limits and features, not by model.
+  const steps: Array<{ model: string; run: () => Promise<string> }> = [
+    { model: GEMINI_MODEL, run: () => callGeminiWithRetry(prompt, GEMINI_MODEL, 2) },
+  ]
+  if (GEMINI_FALLBACK_MODEL && GEMINI_FALLBACK_MODEL !== GEMINI_MODEL) {
+    steps.push({
+      model: GEMINI_FALLBACK_MODEL,
+      run: () => callGeminiWithRetry(prompt, GEMINI_FALLBACK_MODEL, 2),
+    })
+  }
+  steps.push({ model: GROQ_MODEL, run: () => callGroq(prompt) })
+
+  let rawResponse = ''
+  let modelUsed = ''
+  const errors: string[] = []
+
+  for (const step of steps) {
     try {
-      rawResponse = await callGroq(prompt)
-      modelUsed = GROQ_MODEL
-    } catch (groqError) {
-      console.error('Groq fallback failed:', String(groqError))
-      throw new Error(`Both LLMs failed. Gemini: ${geminiError}. Groq: ${groqError}`)
+      rawResponse = await step.run()
+      modelUsed = step.model
+      break
+    } catch (error) {
+      console.error(`Model failed [${step.model}]:`, String(error))
+      errors.push(String(error))
     }
   }
 
+  if (!rawResponse) {
+    throw new Error(`All AI models failed. ${errors.join(' | ')}`)
+  }
+
   // Parse and validate JSON
-  const cleanJson = rawResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
+  const cleaned = rawResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
+  const start = cleaned.indexOf('{')
+  const end = cleaned.lastIndexOf('}')
+  const cleanJson = start !== -1 && end > start ? cleaned.slice(start, end + 1) : cleaned
   
   let result: ResearchResult
   try {

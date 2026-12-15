@@ -7,6 +7,11 @@ import { ResearchResult } from '@/types'
 
 const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 
+// Model names come from environment settings so a retired model
+// can be replaced from Vercel without any code change.
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
+const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.1-8b-instant'
+
 // =============================================
 // PROMPT ENGINEERING
 // =============================================
@@ -57,42 +62,44 @@ Generate a comprehensive research report. Return ONLY this JSON structure (no ba
 // =============================================
 // GEMINI API CALL
 // =============================================
-async function callGemini(
-  prompt: string,
-  model: string = 'gemini-1.5-flash'
-): Promise<string> {
+async function callGemini(prompt: string, model: string): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) throw new Error('GEMINI_API_KEY not set')
 
-  const response = await fetch(
-    `${GEMINI_API_URL}/${model}:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,        // Low for factual, structured output
-          topP: 0.9,
-          maxOutputTokens: 2048,
-          responseMimeType: 'application/json', // Force JSON response
-        },
-        safetySettings: [
-          { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
-          { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
-        ],
-      }),
-    }
-  )
+  const response = await fetch(`${GEMINI_API_URL}/${model}:generateContent`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey, // key in header, so it never appears in error logs
+    },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        // Temperature left at default: recommended for Gemini 3 models
+        topP: 0.9,
+        maxOutputTokens: 8192, // thinking tokens also count, so keep this roomy
+        responseMimeType: 'application/json', // Force JSON response
+      },
+      safetySettings: [
+        { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+        { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+      ],
+    }),
+  })
 
   if (!response.ok) {
-    const err = await response.text()
-    throw new Error(`Gemini API error (${response.status}): ${err}`)
+    const err = (await response.text()).slice(0, 300)
+    throw new Error(`Gemini API error (${response.status}) [${model}]: ${err}`)
   }
 
   const data = await response.json()
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text
-  if (!text) throw new Error('No response from Gemini')
+  const parts: Array<{ text?: string; thought?: boolean }> =
+    data?.candidates?.[0]?.content?.parts ?? []
+  const text = parts
+    .filter((p) => !p.thought && typeof p.text === 'string')
+    .map((p) => p.text)
+    .join('')
+  if (!text) throw new Error(`No response from Gemini [${model}]`)
   return text
 }
 
@@ -110,7 +117,7 @@ async function callGroq(prompt: string): Promise<string> {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'llama-3.1-8b-instant',
+      model: GROQ_MODEL,
       messages: [
         {
           role: 'system',
@@ -125,8 +132,8 @@ async function callGroq(prompt: string): Promise<string> {
   })
 
   if (!response.ok) {
-    const err = await response.text()
-    throw new Error(`Groq API error: ${err}`)
+    const err = (await response.text()).slice(0, 300)
+    throw new Error(`Groq API error (${response.status}) [${GROQ_MODEL}]: ${err}`)
   }
 
   const data = await response.json()
@@ -139,6 +146,7 @@ async function callGroq(prompt: string): Promise<string> {
 export async function generateResearchReport(
   query: string,
   contextChunks: string[],
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   plan: 'free' | 'premium' = 'free'
 ): Promise<{ result: ResearchResult; model: string }> {
   
@@ -148,8 +156,9 @@ export async function generateResearchReport(
   
   const prompt = buildResearchPrompt(query, context)
   
-  // Premium gets Gemini Pro, free gets Flash
-  const geminiModel = plan === 'premium' ? 'gemini-1.5-pro' : 'gemini-1.5-flash'
+  // Same free Gemini model for every plan (Pro models are not free).
+  // Plan differences are handled by limits and features, not by model.
+  const geminiModel = GEMINI_MODEL
   
   let rawResponse: string
   let modelUsed: string
@@ -158,11 +167,12 @@ export async function generateResearchReport(
     rawResponse = await callGemini(prompt, geminiModel)
     modelUsed = geminiModel
   } catch (geminiError) {
-    console.warn('Gemini failed, trying Groq fallback:', geminiError)
+    console.error('Gemini failed, trying Groq fallback:', String(geminiError))
     try {
       rawResponse = await callGroq(prompt)
-      modelUsed = 'llama-3.1-8b-instant'
+      modelUsed = GROQ_MODEL
     } catch (groqError) {
+      console.error('Groq fallback failed:', String(groqError))
       throw new Error(`Both LLMs failed. Gemini: ${geminiError}. Groq: ${groqError}`)
     }
   }

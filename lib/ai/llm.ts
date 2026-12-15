@@ -146,7 +146,6 @@ async function callGroq(prompt: string): Promise<string> {
 export async function generateResearchReport(
   query: string,
   contextChunks: string[],
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   plan: 'free' | 'premium' = 'free'
 ): Promise<{ result: ResearchResult; model: string }> {
   

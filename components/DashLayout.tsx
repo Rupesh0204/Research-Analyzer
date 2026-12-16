@@ -1,14 +1,28 @@
 import { createServerSupabase, getOrCreateProfile } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import DashSidebar from '@/components/DashSidebar'
+import { Profile } from '@/types'
 
-export default async function DashLayout({ children }: { children: React.ReactNode }) {
-  const supabase = createServerSupabase()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+// Pages that already loaded the profile pass it in (profile prop), which saves
+// two database round trips on every page load. Without it, the layout loads it itself.
+export default async function DashLayout({
+  children,
+  profile: profileProp,
+}: {
+  children: React.ReactNode
+  profile?: Profile
+}) {
+  let profile = profileProp
 
-  const profile = await getOrCreateProfile(supabase, user)
-  if (!profile) redirect('/login')
+  if (!profile) {
+    const supabase = createServerSupabase()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) redirect('/login')
+
+    const loaded = await getOrCreateProfile(supabase, user)
+    if (!loaded) redirect('/login')
+    profile = loaded
+  }
 
   return (
     <div style={{

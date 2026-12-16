@@ -31,7 +31,7 @@ export default async function DashboardPage() {
   const card: React.CSSProperties = { background: '#1a1a1d', border: '1px solid #2e2e34', borderRadius: 12, padding: 20 }
 
   return (
-  <DashLayout>
+  <DashLayout profile={profile}>
     <div style={{ padding: 32, maxWidth: 960, margin: '0 auto' }}>
 
       <MaintenanceBanner />

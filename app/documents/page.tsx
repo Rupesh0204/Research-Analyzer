@@ -11,11 +11,16 @@ export default async function Page() {
   if (!user) redirect('/login')
   const [profile, { data: docs }] = await Promise.all([
     getOrCreateProfile(supabase, user),
-    supabase.from('documents').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
+    // Only the columns the screen needs (the full saved text is large and slow to send)
+    supabase
+      .from('documents')
+      .select('id, title, original_filename, file_type, file_size, chunk_count, status, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
   ])
   if (!profile) redirect('/login')
   return (
-    <DashLayout>
+    <DashLayout profile={profile}>
       <DocumentsPage profile={profile} initialDocs={docs || []} maxDocs={profile.plan === 'premium' ? 3 : 1} />
     </DashLayout>
   )

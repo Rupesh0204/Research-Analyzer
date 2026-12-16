@@ -12,7 +12,7 @@ export default async function Page() {
   const profile = await getOrCreateProfile(supabase, user)
   if (!profile) redirect('/login')
   return (
-    <DashLayout>
+    <DashLayout profile={profile}>
       <UpgradeView profile={profile} />
     </DashLayout>
   )

@@ -13,6 +13,10 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
 const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.6-flash'
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b'
 
+// How long Gemini "thinks" before answering: 'low' = much faster answers.
+// Set GEMINI_THINKING_LEVEL to '' (empty) in Vercel to switch this off.
+const GEMINI_THINKING_LEVEL = process.env.GEMINI_THINKING_LEVEL ?? 'low'
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // Temporary errors worth retrying (overload / rate limit / server hiccup)
@@ -72,26 +76,38 @@ async function callGemini(prompt: string, model: string): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) throw new Error('GEMINI_API_KEY not set')
 
-  const response = await fetch(`${GEMINI_API_URL}/${model}:generateContent`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey, // key in header, so it never appears in error logs
-    },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        // Temperature left at default: recommended for Gemini 3 models
-        topP: 0.9,
-        maxOutputTokens: 8192, // thinking tokens also count, so keep this roomy
-        responseMimeType: 'application/json', // Force JSON response
+  const send = (withThinking: boolean) =>
+    fetch(`${GEMINI_API_URL}/${model}:generateContent`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey, // key in header, so it never appears in error logs
       },
-      safetySettings: [
-        { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
-        { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
-      ],
-    }),
-  })
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          // Temperature left at default: recommended for Gemini 3 models
+          topP: 0.9,
+          maxOutputTokens: 8192, // thinking tokens also count, so keep this roomy
+          responseMimeType: 'application/json', // Force JSON response
+          ...(withThinking && GEMINI_THINKING_LEVEL
+            ? { thinkingConfig: { thinkingLevel: GEMINI_THINKING_LEVEL } }
+            : {}),
+        },
+        safetySettings: [
+          { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+          { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+        ],
+      }),
+    })
+
+  let response = await send(true)
+
+  // If this model does not accept the thinking setting, try again without it
+  if (response.status === 400 && GEMINI_THINKING_LEVEL) {
+    console.warn(`Gemini ${model} rejected thinking level, retrying without it`)
+    response = await send(false)
+  }
 
   if (!response.ok) {
     const err = (await response.text()).slice(0, 300)

@@ -15,7 +15,7 @@ export default async function Page() {
   ])
   if (!profile) redirect('/login')
   return (
-    <DashLayout>
+    <DashLayout profile={profile}>
       <SettingsView profile={profile} transactions={transactions || []} />
     </DashLayout>
   )

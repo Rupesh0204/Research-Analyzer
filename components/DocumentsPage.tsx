@@ -26,6 +26,7 @@ export default function DocumentsPage({ profile, initialDocs, maxDocs }: { profi
   const [uploading, setUploading] = useState(false)
   const [uploadStep, setUploadStep] = useState('')
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState<string | null>(null)
 
   const activeDocs = docs.filter(d => d.status !== 'error').length
   const canUpload = activeDocs < maxDocs
@@ -88,6 +89,26 @@ export default function DocumentsPage({ profile, initialDocs, maxDocs }: { profi
       toast.success('Document deleted')
     } catch (e: any) { toast.error(e.message) }
     finally { setDeleting(null) }
+  }
+
+  async function retryDoc(id: string) {
+    setRetrying(id)
+    const tid = toast.loading('Indexing document again…')
+    try {
+      const res = await fetch('/api/documents/retry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      })
+      const raw = await res.text()
+      let data: any = null
+      try { data = JSON.parse(raw) } catch {}
+      if (!res.ok) throw new Error(data?.error || `Server error (${res.status}). Please try again.`)
+      toast.success(data.message, { id: tid, duration: 5000 })
+      setDocs(prev => prev.map(d => (d.id === id ? data.document : d)))
+      setSelected(data.document)
+    } catch (e: any) { toast.error(e.message || 'Retry failed', { id: tid }) }
+    finally { setRetrying(null) }
   }
 
   const card: React.CSSProperties = { background: '#1a1a1d', border: '1px solid #2e2e34', borderRadius: 12 }
@@ -169,7 +190,15 @@ export default function DocumentsPage({ profile, initialDocs, maxDocs }: { profi
                       <span>{fmtBytes(doc.file_size)}</span>
                       {doc.chunk_count > 0 && <><span>·</span><span>{doc.chunk_count} chunks</span></>}
                     </div>
-                    <div style={{ marginTop: 4 }}><StatusDot status={doc.status} /></div>
+                    <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <StatusDot status={doc.status} />
+                      {doc.status === 'error' && (
+                        <button onClick={e => { e.stopPropagation(); retryDoc(doc.id) }} disabled={retrying === doc.id}
+                          style={{ background: 'rgba(245,158,11,0.15)', color: '#f59e0b', border: 'none', padding: '2px 8px', borderRadius: 6, fontSize: 11, fontFamily: 'monospace', cursor: retrying === doc.id ? 'wait' : 'pointer' }}>
+                          {retrying === doc.id ? 'Retrying…' : '↻ Retry'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <button onClick={e => { e.stopPropagation(); deleteDoc(doc.id) }} disabled={deleting === doc.id}
                     style={{ background: 'rgba(239,68,68,0.15)', color: '#ef4444', border: 'none', width: 22, height: 22, borderRadius: 6, fontSize: 13, cursor: 'pointer', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

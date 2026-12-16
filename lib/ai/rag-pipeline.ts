@@ -2,7 +2,7 @@
 // RAG Pipeline — Core orchestration
 //
 // Flow:
-// 1. generateEmbedding(query)        → 384-dim vector
+// 1. generateEmbedding(query)        → 768-dim vector (Gemini)
 // 2. match_document_chunks()         → top-K similar chunks via pgvector
 // 3. buildContext(chunks)            → concatenated text
 // 4. generateResearchReport()        → structured JSON from LLM
@@ -93,6 +93,15 @@ export async function indexDocument(
 ): Promise<number> {
   const supabase = createAdminSupabase()
 
+  // Start clean: remove any old chunks of this document (makes Retry safe to run again)
+  const { error: clearErr } = await supabase
+    .from('document_chunks')
+    .delete()
+    .eq('document_id', documentId)
+  if (clearErr) {
+    throw new Error(`Failed to clear old chunks: ${clearErr.message}`)
+  }
+
   // Split text into overlapping chunks
   const chunks = chunkText(text)
 
@@ -100,7 +109,7 @@ export async function indexDocument(
     throw new Error('Document produced no text chunks after processing')
   }
 
-  // Generate embeddings in batch (HuggingFace)
+  // Generate embeddings in batch (Gemini)
   const contents = chunks.map((c) => c.content)
   const embeddings = await generateEmbeddingsBatch(contents)
 
@@ -126,6 +135,8 @@ export async function indexDocument(
     const batch = rows.slice(i, i + BATCH_SIZE)
     const { error } = await supabase.from('document_chunks').insert(batch)
     if (error) {
+      // Do not leave half-saved chunks behind
+      await supabase.from('document_chunks').delete().eq('document_id', documentId)
       throw new Error(`Failed to insert chunk batch ${i / BATCH_SIZE}: ${error.message}`)
     }
   }

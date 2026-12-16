@@ -1,6 +1,6 @@
 // GET /api/documents/list
 import { NextRequest, NextResponse } from 'next/server'
-import { createServerSupabase } from '@/lib/supabase/server'
+import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
 
 export async function GET(request: NextRequest) {
   const supabase = createServerSupabase()
@@ -39,6 +39,18 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: 'Document ID required' }, { status: 400 })
   }
 
+  // Find the stored file first (only if the document belongs to this user)
+  const { data: doc } = await supabase
+    .from('documents')
+    .select('id, storage_path')
+    .eq('id', documentId)
+    .eq('user_id', user.id)
+    .single()
+
+  if (!doc) {
+    return NextResponse.json({ error: 'Document not found' }, { status: 404 })
+  }
+
   // Chunks are deleted via CASCADE
   const { error: deleteError } = await supabase
     .from('documents')
@@ -48,6 +60,16 @@ export async function DELETE(request: NextRequest) {
 
   if (deleteError) {
     return NextResponse.json({ error: deleteError.message }, { status: 500 })
+  }
+
+  // Remove the file from storage too (so storage space is not wasted)
+  if (doc.storage_path) {
+    const { error: storageError } = await createAdminSupabase()
+      .storage.from('documents')
+      .remove([doc.storage_path])
+    if (storageError) {
+      console.error('Could not remove stored file:', storageError.message)
+    }
   }
 
   return NextResponse.json({ success: true })

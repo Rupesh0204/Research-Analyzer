@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
 
+const insightsQuery = 'Summarize the research purpose, main findings, supporting evidence and limitations of this document.'
+
 type Balance = { credits: number; total_queries: number }
 
 // Only change the balance we actually read. If another request won the race,
@@ -46,7 +48,12 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { query, document_id } = body
+    const { mode, document_id } = body
+    // Older clients omit mode and still receive the original structured report.
+    if (mode !== undefined && mode !== 'insights' && mode !== 'custom') {
+      return NextResponse.json({ error: 'Unknown research mode' }, { status: 400 })
+    }
+    const query = mode === 'insights' ? insightsQuery : body.query
 
     if (typeof query !== 'string' || !query || typeof document_id !== 'string' || !document_id) {
       return NextResponse.json(
@@ -121,7 +128,8 @@ export async function POST(request: NextRequest) {
         query.trim(),
         user.id,
         document_id,
-        profile.plan
+        profile.plan,
+        mode
       )
 
       const processingTime = Date.now() - startTime

@@ -112,8 +112,8 @@ export default function HistoryView({ queries }: { queries: Query[] }) {
                     </div>
                   </div>
                   <div>
-                    <div style={secLbl}>Summary</div>
-                    <div style={{ background: '#1e1e22', border: '1px solid #2e2e34', borderRadius: 8, padding: '12px 14px', fontSize: 13, lineHeight: 1.7 }}>{q.result.summary}</div>
+                    <div style={secLbl}>{q.result.mode === 'custom' ? 'Answer' : 'Summary'}</div>
+                    <div style={{ background: '#1e1e22', border: '1px solid #2e2e34', borderRadius: 8, padding: '12px 14px', fontSize: 13, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{q.result.summary}</div>
                   </div>
                   {q.result.key_points?.length > 0 && (
                     <div>

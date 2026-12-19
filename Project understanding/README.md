@@ -31,7 +31,7 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | DashLayout.tsx, DashSidebar.tsx | DashLayout puts navigation beside each screen. DashSidebar shows links and credits. logout signs you out. |
 | PageSkeleton.tsx | PageSkeleton draws the temporary loading screen shared by five pages. |
 | DocumentsPage.tsx | DocumentsPage selects files. fmtBytes displays size and StatusDot shows readiness. onDrop uploads, retryDoc restarts failed processing and deleteDoc removes a file. |
-| ResearchPanel.tsx | ResearchPanel shows the question box. submit requests a report. ResultView displays it, ConfBar shows confidence and copy copies text. |
+| ResearchPanel.tsx | Generate Insights requests an overview. Custom Prompt asks one question. submit sends your choice and each successful request costs one credit. ResultView displays it, ConfBar shows confidence and copy copies text. |
 | HistoryView.tsx | HistoryView filters and expands earlier answers. dlExport downloads JSON or text so you can keep a copy. |
 | SettingsView.tsx | SettingsView shows your profile and payments. saveName, changePw and deleteAccount handle the three account actions. |
 | UpgradeView.tsx | UpgradeView compares plans. feat draws each benefit. handleUpgrade opens Razorpay, handler verifies payment and ondismiss releases the button when checkout closes. |
@@ -62,7 +62,7 @@ All five files are in `lib/ai/`.
 2. **chunker.ts** ? splitIntoSentences finds sentence boundaries. estimateTokens estimates length. chunkText creates overlapping pieces so a point crossing a boundary keeps its context.
 3. **embeddings.ts** ? buildRequest prepares text for Gemini. postToGemini sends it and sleep pauses between retries. checkVector checks the 768 numbers and normalize scales them. generateEmbeddingsBatch processes document pieces and generateEmbedding processes a question. These numbers let search match meaning.
 4. **rag-pipeline.ts** ? indexDocument stores searchable pieces and clears partial work on failure. runRAGPipeline finds relevant text and asks for a report. If nothing matches, it tries the opening pieces, which can miss later details.
-5. **llm.ts** ? buildResearchPrompt combines the question and excerpts. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. generateResearchReport tries backup models and checks the returned report before displaying it.
+5. **llm.ts** ? buildResearchPrompt combines the question and excerpts for a full report or a focused answer. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. generateResearchReport tries backup models and checks the returned report before displaying it.
 
 ## Accounts, data and setup
 

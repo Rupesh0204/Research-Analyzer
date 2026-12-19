@@ -76,7 +76,10 @@ export interface Transaction {
 
 // ---- AI / RAG Types ----
 
+export type ResearchMode = 'insights' | 'custom'
+
 export interface ResearchResult {
+  mode?: ResearchMode
   topic: string
   summary: string
   key_points: string[]
@@ -114,10 +117,10 @@ export interface UploadResponse {
   message: string
 }
 
-export interface GenerateRequest {
-  query: string
-  document_id: string
-}
+export type GenerateRequest = { document_id: string } & (
+  | { mode: 'insights' }
+  | { mode?: 'custom'; query: string }
+)
 
 export interface GenerateResponse {
   query_id: string

@@ -40,18 +40,19 @@ export async function GET(request: NextRequest) {
       `${'-'.repeat(40)}`,
       result.topic,
       ``,
-      `SUMMARY`,
+      result.mode === 'custom' ? 'ANSWER' : 'SUMMARY',
       `${'-'.repeat(40)}`,
       result.summary,
-      ``,
-      `KEY POINTS`,
-      `${'-'.repeat(40)}`,
-      ...result.key_points.map((p: string, i: number) => `${i + 1}. ${p}`),
-      ``,
-      `INSIGHTS`,
-      `${'-'.repeat(40)}`,
-      ...result.insights.map((ins: string, i: number) => `• ${ins}`),
     ]
+
+    if (result.key_points?.length) {
+      lines.push('', 'KEY POINTS', '-'.repeat(40),
+        ...result.key_points.map((p: string, i: number) => `${i + 1}. ${p}`))
+    }
+    if (result.insights?.length) {
+      lines.push('', 'INSIGHTS', '-'.repeat(40),
+        ...result.insights.map((ins: string) => `\u2022 ${ins}`))
+    }
 
     if (result.citations?.length > 0) {
       lines.push(``, `CITATIONS`, `${'-'.repeat(40)}`)

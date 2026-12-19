@@ -12,7 +12,7 @@ import { createAdminSupabase } from '@/lib/supabase/server'
 import { generateEmbedding, generateEmbeddingsBatch } from './embeddings'
 import { generateResearchReport } from './llm'
 import { chunkText } from './chunker'
-import { ResearchResult, SimilarChunk } from '@/types'
+import { ResearchMode, ResearchResult, SimilarChunk } from '@/types'
 
 const TOP_K_CHUNKS = 5
 const SIMILARITY_THRESHOLD = 0.25  // Lower = cast wider net; raise if too much noise
@@ -29,7 +29,8 @@ export async function runRAGPipeline(
   query: string,
   userId: string,
   documentId: string,
-  plan: 'free' | 'premium'
+  plan: 'free' | 'premium',
+  mode?: ResearchMode
 ): Promise<RAGResult> {
   const supabase = createAdminSupabase()
 
@@ -66,7 +67,7 @@ export async function runRAGPipeline(
     }
 
     const contextChunks = fallbackChunks.map((c: { content: string }) => c.content)
-    const { result, model } = await generateResearchReport(query, contextChunks, plan)
+    const { result, model } = await generateResearchReport(query, contextChunks, plan, mode)
     return { result, model, chunksUsed: fallbackChunks.length }
   }
 
@@ -75,7 +76,7 @@ export async function runRAGPipeline(
   const contextChunks = typedChunks.map((c) => c.content)
 
   // Step 4: Generate structured research report
-  const { result, model } = await generateResearchReport(query, contextChunks, plan)
+  const { result, model } = await generateResearchReport(query, contextChunks, plan, mode)
 
   return {
     result,

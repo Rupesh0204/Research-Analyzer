@@ -175,6 +175,22 @@ export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Pro
           <p style={{ color: '#b4b4bd', fontSize: 13, lineHeight: 1.6, margin: '6px 0 12px' }}>
             Get a summary, key findings and insights with citations from selected passages.
           </p>
+          <details style={{ marginBottom: 14, fontSize: 13, lineHeight: 1.6, color: '#c5c5ce' }}>
+            <summary style={{ cursor: 'pointer', color: '#fbbf24', fontWeight: 600 }}>
+              What will I get?
+            </summary>
+            <ul style={{ paddingLeft: 20, margin: '8px 0' }}>
+              <li><strong>Summary</strong> explains what the research is about.</li>
+              <li><strong>Key findings</strong> highlight the results the authors report.</li>
+              <li><strong>Insights</strong> suggest what those findings could mean.</li>
+              <li><strong>Citations</strong> point to supporting text when available.</li>
+            </ul>
+            <p>
+              The AI uses up to five passages and may miss details. Its confidence score is an estimate.
+              Check important claims against the original document.
+            </p>
+            <p style={{ marginTop: 8 }}>Reading this guide is free. Generating the overview costs 1 credit.</p>
+          </details>
           <button type="button" disabled={busy || !canQ} onClick={() => submit('insights')}
             style={{ ...button, background: '#f59e0b', color: '#16130c', opacity: busy || !canQ ? 0.5 : 1 }}>
             {pending === 'insights' ? 'Generating insights...' : 'Generate Insights \u00b7 1 credit'}

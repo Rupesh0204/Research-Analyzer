@@ -1,8 +1,13 @@
 # ResearchAI in plain English
 
-Upload a PDF, TXT or Markdown file. The app splits its text into searchable pieces. Ask a question and it sends up to five relevant pieces to an AI model. You get a report with citations and a confidence score. Check the citations against the paper. The score is an estimate.
+Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choose how to explore it.
 
-**Current rules** ? One credit per question. Free has 10 credits and one file up to 5 MB. Premium has 50 credits and three files up to 20 MB each. Sessions and monthly billing are future work.
+- **Generate Insights** creates an overview with a summary, key findings and possible interpretations. Open **What will I get?** above the button to preview the sections for free.
+- **Custom Prompt** answers a specific question. Enter at least 10 characters and select **Ask Question**.
+
+Both options use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
+
+**Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium has 50 credits and three files up to 20 MB each. Sessions and monthly billing are future work.
 
 ## Screens and buttons
 
@@ -31,7 +36,7 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | DashLayout.tsx, DashSidebar.tsx | DashLayout puts navigation beside each screen. DashSidebar shows links and credits. logout signs you out. |
 | PageSkeleton.tsx | PageSkeleton draws the temporary loading screen shared by five pages. |
 | DocumentsPage.tsx | DocumentsPage selects files. fmtBytes displays size and StatusDot shows readiness. onDrop uploads, retryDoc restarts failed processing and deleteDoc removes a file. |
-| ResearchPanel.tsx | Generate Insights requests an overview. Custom Prompt asks one question. submit sends your choice and each successful request costs one credit. ResultView displays it, ConfBar shows confidence and copy copies text. |
+| ResearchPanel.tsx | The expandable guide explains the report without contacting the AI. submit sends your choice. ResultView shows the response, ConfBar displays confidence and copy puts the text on your clipboard. |
 | HistoryView.tsx | HistoryView filters and expands earlier answers. dlExport downloads JSON or text so you can keep a copy. |
 | SettingsView.tsx | SettingsView shows your profile and payments. saveName, changePw and deleteAccount handle the three account actions. |
 | UpgradeView.tsx | UpgradeView compares plans. feat draws each benefit. handleUpgrade opens Razorpay, handler verifies payment and ondismiss releases the button when checkout closes. |
@@ -45,7 +50,7 @@ These routes live in `app/api/`. GET reads, POST starts an action, PATCH edits a
 | documents/upload/route.ts | POST checks the stored file, plan and size, then reads and indexes it. removeStoredFile cleans up rejected uploads. Direct upload keeps large files out of the API request. |
 | documents/retry/route.tsx | POST rebuilds a failed index from the saved file or text so you can retry without uploading again. |
 | documents/list/route.ts | GET lists your documents. DELETE removes the document and attempts to remove its stored file. |
-| queries/generate/route.ts | POST checks ownership and readiness, runs the AI and saves the answer. changeCredit checks the latest balance before charging or refunding so overlapping requests do not overwrite each other. |
+| queries/generate/route.ts | POST checks ownership and readiness, uses a built-in question for insights or your own prompt, then saves the answer in research_queries. changeCredit checks the latest balance before charging or refunding so overlapping requests do not overwrite each other. |
 | queries/history/route.ts | GET provides history in smaller batches. The History screen also reads directly from the database. |
 | queries/export/route.ts | GET turns a saved answer into a JSON or text download. |
 | user/profile/route.ts | GET reads your account, PATCH edits the name and DELETE removes profile data and the login. |
@@ -58,11 +63,11 @@ These routes live in `app/api/`. GET reads, POST starts an action, PATCH edits a
 
 All five files are in `lib/ai/`.
 
-1. **document-processor.ts** ? validateFileSize checks the plan limit. extractTextFromFile chooses the reader. extractFromPDF reads PDF text and cleanText removes stray characters and spacing. Image-only scans still need OCR.
-2. **chunker.ts** ? splitIntoSentences finds sentence boundaries. estimateTokens estimates length. chunkText creates overlapping pieces so a point crossing a boundary keeps its context.
-3. **embeddings.ts** ? buildRequest prepares text for Gemini. postToGemini sends it and sleep pauses between retries. checkVector checks the 768 numbers and normalize scales them. generateEmbeddingsBatch processes document pieces and generateEmbedding processes a question. These numbers let search match meaning.
-4. **rag-pipeline.ts** ? indexDocument stores searchable pieces and clears partial work on failure. runRAGPipeline finds relevant text and asks for a report. If nothing matches, it tries the opening pieces, which can miss later details.
-5. **llm.ts** ? buildResearchPrompt combines the question and excerpts for a full report or a focused answer. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. generateResearchReport tries backup models and checks the returned report before displaying it.
+1. **document-processor.ts** - validateFileSize checks the plan limit. extractTextFromFile chooses the reader. extractFromPDF reads PDF text and cleanText removes stray characters and spacing. Image-only scans still need OCR.
+2. **chunker.ts** - splitIntoSentences finds sentence boundaries. estimateTokens estimates length. chunkText creates overlapping pieces so a point crossing a boundary keeps its context.
+3. **embeddings.ts** - buildRequest prepares text for Gemini. postToGemini sends it and sleep pauses between retries. checkVector checks the 768 numbers and normalize scales them. generateEmbeddingsBatch processes document pieces and generateEmbedding processes a question. These numbers let search match meaning.
+4. **rag-pipeline.ts** - indexDocument stores searchable pieces and clears partial work on failure. runRAGPipeline finds relevant text and asks for a report. If nothing matches, it tries the opening pieces, which can miss later details.
+5. **llm.ts** - buildResearchPrompt combines the question and excerpts for a full report or a focused answer. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. generateResearchReport tries backup models and checks the returned report before displaying it.
 
 ## Accounts, data and setup
 
@@ -81,4 +86,4 @@ All five files are in `lib/ai/`.
 | README.md, test-documents/SETUP_GUIDE.md, HOW_TO_RUN.md, CHANGES_NEEDED.md | Setup and older project notes. Check them against current code before following old instructions. |
 | test-documents/sample-research-paper.txt | Practice file for testing upload, search and answers without using personal research. |
 
-**Final live check** ? Test real sign-in, upload, retry, answers, balances, exports and payment in test mode. Check Vercel and Supabase timings together. A server interruption between a charge and a saved result still needs reconciliation.
+**Final live check** - Test real sign-in, upload, retry, answers, balances, exports and payment in test mode. Check Vercel and Supabase timings together. A server interruption between a charge and a saved result still needs reconciliation.

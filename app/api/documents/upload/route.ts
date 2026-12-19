@@ -116,9 +116,9 @@ export async function POST(request: NextRequest) {
 
     // Extract text
     const buffer = Buffer.from(await blob.arrayBuffer())
-    let rawText: string
+    let cleanedText: string
     try {
-      rawText = await extractTextFromFile(buffer, fileExt)
+      cleanedText = await extractTextFromFile(buffer, fileExt)
     } catch (extractErr) {
       await removeStoredFile(storagePath)
       return NextResponse.json(
@@ -131,7 +131,6 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const cleanedText = rawText.trim()
     if (cleanedText.length < 100) {
       await removeStoredFile(storagePath)
       return NextResponse.json(
@@ -157,11 +156,11 @@ export async function POST(request: NextRequest) {
         file_type: fileExt as 'pdf' | 'txt' | 'md',
         file_size: blob.size,
         storage_path: storagePath,
-        raw_text: cleanedText.substring(0, 50_000), // cap stored text at 50K chars
+        raw_text: cleanedText,
         status: 'processing',
         chunk_count: 0,
       })
-      .select()
+      .select('id, title, original_filename, file_type, file_size, chunk_count, status, created_at')
       .single()
 
     if (docErr || !doc) {
@@ -172,10 +171,11 @@ export async function POST(request: NextRequest) {
     try {
       const chunkCount = await indexDocument(doc.id, user.id, cleanedText)
 
-      await adminSupabase
+      const { error: updateError } = await adminSupabase
         .from('documents')
         .update({ status: 'ready', chunk_count: chunkCount })
         .eq('id', doc.id)
+      if (updateError) throw new Error('Could not mark document as ready. Please retry.')
 
       return NextResponse.json({
         document: { ...doc, status: 'ready', chunk_count: chunkCount },

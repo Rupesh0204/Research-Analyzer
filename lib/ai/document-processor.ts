@@ -26,7 +26,7 @@ export async function extractTextFromFile(
     case 'txt':
     case 'md':
     case 'markdown':
-      return buffer.toString('utf-8')
+      return cleanText(buffer.toString('utf-8'))
 
     default:
       throw new Error(
@@ -35,18 +35,43 @@ export async function extractTextFromFile(
   }
 }
 
+interface PdfTextItem {
+  str: string
+  transform: number[]
+  width: number
+  height: number
+}
+
+// Some PDFs position each word separately without including a space.
+async function renderPage(page: {
+  getTextContent: () => Promise<{ items: PdfTextItem[] }>
+}): Promise<string> {
+  const { items } = await page.getTextContent()
+  let previous: PdfTextItem | undefined
+  const parts: string[] = []
+  for (const item of items) {
+    if (!item.str) continue
+    if (previous) {
+      const height = Math.max(1, item.height || previous.height || 10)
+      const lineChange = Math.abs(item.transform[5] - previous.transform[5])
+      const gap = item.transform[4] - previous.transform[4] - previous.width
+      if (lineChange > height * 0.3) parts.push('\n')
+      else if (gap > height * 0.15) parts.push(' ')
+    }
+    parts.push(item.str)
+    previous = item
+  }
+  return parts.join('')
+}
+
 async function extractFromPDF(buffer: Buffer): Promise<string> {
   try {
     // Dynamic import avoids bundling issues with Next.js server components
     const pdfParse = (await import('pdf-parse')).default
-    const result = await pdfParse(buffer, {
-      // Disable test-file loading that causes issues in Next.js
-      max: 0,
-    })
+    const result = await pdfParse(buffer, { max: 0, pagerender: renderPage })
+    const text = cleanText(result.text)
 
-    const text = result.text?.trim()
-
-    if (!text || text.length < 50) {
+    if (!text) {
       throw new Error(
         'This PDF appears to be scanned or image-based and contains no extractable text. ' +
         'Please use a text-based PDF.'
@@ -96,10 +121,13 @@ export function validateFileSize(
  */
 export function cleanText(text: string): string {
   return text
+    .replace(/\u00ad\r?\n?/g, '') // Remove discretionary hyphens and their line wraps
+    .replace(/\u00a0/g, ' ')
     .replace(/\0/g, '') // Remove null bytes
     .replace(/\r\n/g, '\n') // Normalize line endings
     .replace(/\r/g, '\n')
     .replace(/[ \t]+/g, ' ') // Collapse horizontal whitespace
-    .replace(/\n{4,}/g, '\n\n\n') // Max 3 consecutive newlines
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim()
 }

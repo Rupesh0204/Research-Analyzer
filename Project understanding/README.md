@@ -9,6 +9,10 @@ Both options use up to five passages, so they can miss details in longer papers.
 
 **Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium has 50 credits and three files up to 20 MB each. Sessions and monthly billing are future work.
 
+## Long papers
+
+New uploads save the full cleaned text, including sections after 50,000 characters. The index covers the extracted text, while each answer still uses up to five passages. Existing papers stay unchanged. If an older backup looks cut off and the original is unavailable, Retry asks you to upload the file again.
+
 ## Screens and buttons
 
 The page files below are under `app/`. Each row explains what you would lose if that part were missing.
@@ -63,10 +67,10 @@ These routes live in `app/api/`. GET reads, POST starts an action, PATCH edits a
 
 All five files are in `lib/ai/`.
 
-1. **document-processor.ts** - validateFileSize checks the plan limit. extractTextFromFile chooses the reader. extractFromPDF reads PDF text and cleanText removes stray characters and spacing. Image-only scans still need OCR.
-2. **chunker.ts** - splitIntoSentences finds sentence boundaries. estimateTokens estimates length. chunkText creates overlapping pieces so a point crossing a boundary keeps its context.
-3. **embeddings.ts** - buildRequest prepares text for Gemini. postToGemini sends it and sleep pauses between retries. checkVector checks the 768 numbers and normalize scales them. generateEmbeddingsBatch processes document pieces and generateEmbedding processes a question. These numbers let search match meaning.
-4. **rag-pipeline.ts** - indexDocument stores searchable pieces and clears partial work on failure. runRAGPipeline finds relevant text and asks for a report. If nothing matches, it tries the opening pieces, which can miss later details.
+1. **document-processor.ts** - validateFileSize checks the plan limit. extractTextFromFile chooses the reader. extractFromPDF reads all pages. renderPage separates words using their positions. cleanText removes stray characters and keeps line breaks. Image-only scans still need OCR.
+2. **chunker.ts** - chunkText keeps short headings and table rows in overlapping passages. chunkEnd looks for a natural break within 2,400 characters. safeOffset avoids splitting Unicode characters. estimateTokens estimates passage length.
+3. **embeddings.ts** - buildRequest prepares text for Gemini. postToGemini sends it and sleep pauses between retries. checkVector checks the 768 numbers and normalize scales them. generateEmbeddingBatches sends up to 20 passages at a time and generateEmbedding processes a question. These numbers let search match meaning.
+4. **rag-pipeline.ts** - indexDocument saves each batch before processing the next to reduce memory use. It clears partial work if a batch fails. runRAGPipeline finds relevant text and asks for a report. If nothing matches, it tries the opening pieces, which can miss later details.
 5. **llm.ts** - buildResearchPrompt combines the question and excerpts for a full report or a focused answer. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. generateResearchReport tries backup models and checks the returned report before displaying it.
 
 ## Accounts, data and setup

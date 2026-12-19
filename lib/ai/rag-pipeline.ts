@@ -9,7 +9,7 @@
 // ============================================================
 
 import { createAdminSupabase } from '@/lib/supabase/server'
-import { generateEmbedding, generateEmbeddingsBatch } from './embeddings'
+import { generateEmbedding, generateEmbeddingBatches } from './embeddings'
 import { generateResearchReport } from './llm'
 import { chunkText } from './chunker'
 import { ResearchMode, ResearchResult, SimilarChunk } from '@/types'
@@ -99,6 +99,7 @@ export async function indexDocument(
     .from('document_chunks')
     .delete()
     .eq('document_id', documentId)
+    .eq('user_id', userId)
   if (clearErr) {
     throw new Error(`Failed to clear old chunks: ${clearErr.message}`)
   }
@@ -110,36 +111,33 @@ export async function indexDocument(
     throw new Error('Document produced no text chunks after processing')
   }
 
-  // Generate embeddings in batch (Gemini)
-  const contents = chunks.map((c) => c.content)
-  const embeddings = await generateEmbeddingsBatch(contents)
-
-  if (embeddings.length !== chunks.length) {
-    throw new Error(
-      `Embedding mismatch: got ${embeddings.length} embeddings for ${chunks.length} chunks`
-    )
-  }
-
-  // Build insert rows
-  const rows = chunks.map((chunk, i) => ({
-    document_id: documentId,
-    user_id: userId,
-    chunk_index: chunk.index,
-    content: chunk.content,
-    embedding: embeddings[i],
-    token_count: chunk.tokenCount,
-  }))
-
-  // Insert in batches of 50 to avoid request size limits
-  const BATCH_SIZE = 50
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE)
-    const { error } = await supabase.from('document_chunks').insert(batch)
-    if (error) {
-      // Do not leave half-saved chunks behind
-      await supabase.from('document_chunks').delete().eq('document_id', documentId)
-      throw new Error(`Failed to insert chunk batch ${i / BATCH_SIZE}: ${error.message}`)
+  // Save each batch before requesting the next to bound vector memory.
+  const contents = chunks.map(chunk => chunk.content)
+  let offset = 0
+  try {
+    for await (const vectors of generateEmbeddingBatches(contents)) {
+      const rows = vectors.map((embedding, i) => {
+        const chunk = chunks[offset + i]
+        return {
+          document_id: documentId,
+          user_id: userId,
+          chunk_index: chunk.index,
+          content: chunk.content,
+          embedding,
+          token_count: chunk.tokenCount,
+        }
+      })
+      const { error } = await supabase.from('document_chunks').insert(rows)
+      if (error) throw new Error(`Failed to save document passages: ${error.message}`)
+      offset += rows.length
     }
+    if (offset !== chunks.length) throw new Error('Incomplete document index')
+  } catch (error) {
+    // Later embedding calls can fail after earlier batches were saved.
+    const { error: cleanupError } = await supabase.from('document_chunks')
+      .delete().eq('document_id', documentId).eq('user_id', userId)
+    if (cleanupError) console.error('Could not remove partial document index', cleanupError.message)
+    throw error
   }
 
   return chunks.length

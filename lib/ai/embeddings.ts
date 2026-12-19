@@ -81,9 +81,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
 }
 
 // Used for document chunks (storage side)
-export async function generateEmbeddingsBatch(texts: string[]): Promise<number[][]> {
-  const embeddings: number[][] = []
-
+export async function* generateEmbeddingBatches(texts: string[]): AsyncGenerator<number[][]> {
   for (let i = 0; i < texts.length; i += BATCH_SIZE) {
     const batch = texts.slice(i, i + BATCH_SIZE)
 
@@ -98,11 +96,9 @@ export async function generateEmbeddingsBatch(texts: string[]): Promise<number[]
       )
     }
 
-    for (const r of results) embeddings.push(checkVector(r.values))
+    yield results.map(r => checkVector(r.values))
 
     // Small pause between batches to stay within free-tier rate limits
     if (i + BATCH_SIZE < texts.length) await sleep(300)
   }
-
-  return embeddings
 }

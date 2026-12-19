@@ -3,7 +3,7 @@
 // Uses the original file from storage when available, otherwise the saved text.
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
-import { extractTextFromFile } from '@/lib/ai/document-processor'
+import { cleanText, extractTextFromFile } from '@/lib/ai/document-processor'
 import { indexDocument } from '@/lib/ai/rag-pipeline'
 import { PLAN_LIMITS } from '@/types'
 
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     // Load the document (must belong to this user)
     const { data: doc, error: docErr } = await adminSupabase
       .from('documents')
-      .select('id, user_id, file_type, storage_path, raw_text, status')
+      .select('id, user_id, file_type, storage_path, file_size, status')
       .eq('id', documentId)
       .eq('user_id', user.id)
       .single()
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
 
     // Get the text: original file first (full text), saved text as backup
     let text = ''
-    if (doc.storage_path) {
+    if (doc.storage_path?.startsWith(user.id + '/') && !doc.storage_path.includes('..')) {
       try {
         const { data: blob } = await adminSupabase.storage
           .from(BUCKET)
@@ -114,7 +114,18 @@ export async function POST(request: NextRequest) {
       }
     }
     if (text.length < 100) {
-      text = (doc.raw_text || '').trim()
+      const { data: backup, error } = await adminSupabase.from('documents')
+        .select('raw_text')
+        .eq('id', doc.id)
+        .eq('user_id', user.id)
+        .single()
+      if (error) throw new Error('Could not load saved text. Please retry.')
+      const saved = backup?.raw_text || ''
+      // Earlier uploads kept only the first 50,000 UTF-16 code units.
+      if (saved.length === 50_000 && (doc.file_type === 'pdf' || doc.file_size > 50_000)) {
+        throw new Error('The original file is unavailable and the saved text may be incomplete. Please upload it again.')
+      }
+      text = cleanText(saved)
     }
     if (text.length < 100) {
       throw new Error('No readable text found for this document. Please upload it again.')
@@ -125,7 +136,7 @@ export async function POST(request: NextRequest) {
 
     const { data: updated, error: updateErr } = await adminSupabase
       .from('documents')
-      .update({ status: 'ready', chunk_count: chunkCount })
+      .update({ status: 'ready', chunk_count: chunkCount, raw_text: text })
       .eq('id', doc.id)
       .select(DOC_FIELDS)
       .single()

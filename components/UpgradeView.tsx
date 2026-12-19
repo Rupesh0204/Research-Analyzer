@@ -58,7 +58,7 @@ export default function UpgradeView({ profile }: { profile: Profile }) {
         {profile.plan === 'premium' ? '★ You\'re on Premium!' : 'Upgrade to Premium'}
       </h1>
       <p style={{ color: '#9898a0', fontSize: 13, marginBottom: 24 }}>
-        {profile.plan === 'premium' ? 'Full access to all features' : 'Get more credits, more documents, and the better AI model'}
+        {profile.plan === 'premium' ? 'Full access to all features' : 'Get more credits and upload more documents'}
       </p>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
@@ -69,7 +69,7 @@ export default function UpgradeView({ profile }: { profile: Profile }) {
             {profile.plan === 'free' && <span style={{ fontSize: 10, fontWeight: 700, fontFamily: 'monospace', padding: '2px 7px', borderRadius: 99, background: '#1e1e22', color: '#9898a0', border: '1px solid #2e2e34' }}>CURRENT</span>}
           </div>
           <div style={{ fontSize: 34, fontWeight: 800, marginBottom: 16 }}>₹0</div>
-          {['10 credits', '1 document', 'Gemini Flash', 'Basic reports'].map(feat)}
+          {['10 credits', '1 document', 'AI analysis', 'Basic reports'].map(feat)}
         </div>
 
         {/* Premium */}
@@ -82,7 +82,7 @@ export default function UpgradeView({ profile }: { profile: Profile }) {
           </div>
           <div style={{ fontSize: 34, fontWeight: 800, color: '#f59e0b', marginBottom: 3 }}>₹1</div>
           <div style={{ fontSize: 11, color: '#606068', fontFamily: 'monospace', marginBottom: 16 }}>test mode</div>
-          {['50 credits', '3 documents', 'Gemini Pro', 'Export .json / .txt', 'Priority access'].map(feat)}
+          {['50 credits', '3 documents', 'AI analysis', 'Export .json / .txt', 'Priority access'].map(feat)}
           {profile.plan === 'free' && (
             <button onClick={handleUpgrade} disabled={loading}
               style={{ width: '100%', padding: '11px', background: '#f59e0b', color: '#000', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'inherit', marginTop: 20, opacity: loading ? 0.6 : 1, transition: 'opacity 0.15s' }}>

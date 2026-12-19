@@ -216,7 +216,7 @@ export default function DocumentsPage({ profile, initialDocs, maxDocs }: { profi
 
         {/* RIGHT: Research panel */}
         {selected ? (
-          <ResearchPanel doc={selected} profile={profile} />
+          <ResearchPanel key={selected.id} doc={selected} profile={profile} />
         ) : (
           <div style={{ ...card, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 520, textAlign: 'center', color: '#606068' }}>
             <div>

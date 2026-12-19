@@ -11,7 +11,7 @@ export default async function Page() {
   if (!user) redirect('/login')
   const [profile, { data: transactions }] = await Promise.all([
     getOrCreateProfile(supabase, user),
-    supabase.from('transactions').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
+    supabase.from('transactions').select('id, amount, status, plan_upgraded_to, credits_added, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
   ])
   if (!profile) redirect('/login')
   return (

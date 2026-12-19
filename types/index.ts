@@ -155,14 +155,12 @@ export const PLAN_LIMITS = {
     credits: 10,
     max_documents: 1,
     max_file_size_mb: 5,
-    model: 'gemini-1.5-flash',
     label: 'Free',
   },
   premium: {
     credits: 50,
     max_documents: 3,
     max_file_size_mb: 20,
-    model: 'gemini-1.5-pro',
     label: 'Premium',
   },
 } as const

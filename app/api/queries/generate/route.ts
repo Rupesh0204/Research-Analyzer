@@ -3,6 +3,37 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
 
+type Balance = { credits: number; total_queries: number }
+
+// Only change the balance we actually read. If another request won the race,
+// read its new values before retrying. Never replay an ambiguous network error.
+async function changeCredit(
+  admin: ReturnType<typeof createAdminSupabase>,
+  userId: string,
+  delta: -1 | 1,
+  initial?: Balance
+) {
+  let balance = initial
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (!balance) {
+      const { data, error } = await admin.from('profiles')
+        .select('credits,total_queries').eq('id', userId).single()
+      if (error || !data) throw new Error('Could not read credit balance')
+      balance = data
+    }
+    const { credits, total_queries } = balance
+    if (delta < 0 && credits <= 0) return null
+    const { data, error } = await admin.from('profiles')
+      .update({ credits: credits + delta, total_queries: total_queries - delta })
+      .eq('id', userId).eq('credits', credits).eq('total_queries', total_queries)
+      .select('credits').maybeSingle()
+    if (error) throw new Error('Could not update credit balance')
+    if (data) return data.credits as number
+    balance = undefined
+  }
+  throw new Error('Credit balance is busy. Please try again.')
+}
+
 export async function POST(request: NextRequest) {
   const startTime = Date.now()
 
@@ -17,7 +48,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { query, document_id } = body
 
-    if (!query || !document_id) {
+    if (typeof query !== 'string' || !query || typeof document_id !== 'string' || !document_id) {
       return NextResponse.json(
         { error: 'query and document_id are required' },
         { status: 400 }
@@ -30,13 +61,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Load profile — include total_queries for the update
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('plan, credits, total_queries')
-      .eq('id', user.id)
-      .single()
-
+    const [{ data: profile, error: profileError }, { data: document, error: docError }] = await Promise.all([
+      supabase.from('profiles').select('plan, credits, total_queries')
+        .eq('id', user.id).maybeSingle(),
+      supabase.from('documents').select('status')
+        .eq('id', document_id).eq('user_id', user.id).maybeSingle(),
+    ])
+    if (profileError || docError) throw new Error('Could not load research details')
     if (!profile) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
     }
@@ -46,14 +77,6 @@ export async function POST(request: NextRequest) {
         { status: 402 }
       )
     }
-
-    // Verify document belongs to user and is ready
-    const { data: document } = await supabase
-      .from('documents')
-      .select('id, title, status')
-      .eq('id', document_id)
-      .eq('user_id', user.id)
-      .single()
 
     if (!document) {
       return NextResponse.json({ error: 'Document not found' }, { status: 404 })
@@ -75,26 +98,25 @@ export async function POST(request: NextRequest) {
         document_id,
         query: query.trim(),
         status: 'processing',
-        credits_used: 1,
+        credits_used: 0,
       })
-      .select()
+      .select('id')
       .single()
 
     if (queryError || !queryRecord) {
       throw new Error(`Failed to create query record: ${queryError?.message}`)
     }
 
-    // Deduct credit + increment query count optimistically
-    await adminSupabase
-      .from('profiles')
-      .update({
-        credits: profile.credits - 1,
-        total_queries: (profile.total_queries || 0) + 1,
-      })
-      .eq('id', user.id)
-
-    // Run RAG pipeline
+    let remaining: number | null = null
     try {
+      remaining = await changeCredit(adminSupabase, user.id, -1, profile)
+      if (remaining === null) {
+        const { error } = await adminSupabase.from('research_queries')
+          .update({ status: 'error', error_message: 'No credits remaining' })
+          .eq('id', queryRecord.id)
+        if (error) throw new Error('Could not update query status')
+        return NextResponse.json({ error: 'No credits remaining.' }, { status: 402 })
+      }
       const { result, model, chunksUsed } = await runRAGPipeline(
         query.trim(),
         user.id,
@@ -105,44 +127,46 @@ export async function POST(request: NextRequest) {
       const processingTime = Date.now() - startTime
 
       // Save completed result
-      await adminSupabase
+      const { error: saveError } = await adminSupabase
         .from('research_queries')
         .update({
           result,
           status: 'completed',
+          credits_used: 1,
           model_used: model,
           processing_time_ms: processingTime,
         })
         .eq('id', queryRecord.id)
+        .select('id').single()
+      if (saveError) throw new Error('Could not save report')
 
       return NextResponse.json({
         query_id: queryRecord.id,
         result,
-        credits_remaining: profile.credits - 1,
+        credits_remaining: remaining,
         processing_time_ms: processingTime,
         model_used: model,
         chunks_analyzed: chunksUsed,
       })
     } catch (ragError) {
-      // Refund credit on failure
-      await adminSupabase
-        .from('profiles')
-        .update({
-          credits: profile.credits,
-          total_queries: profile.total_queries || 0,
-        })
-        .eq('id', user.id)
-
-      await adminSupabase
-        .from('research_queries')
-        .update({
-          status: 'error',
-          error_message:
-            ragError instanceof Error ? ragError.message : 'Unknown RAG error',
-        })
-        .eq('id', queryRecord.id)
-
-      throw ragError
+      let refundPending = false
+      if (remaining !== null) {
+        try {
+          await changeCredit(adminSupabase, user.id, 1)
+        } catch (refundError) {
+          refundPending = true
+          console.error('Refund needs review', queryRecord.id, refundError)
+        }
+      }
+      const message = refundPending
+        ? 'Report failed. Credit refund needs review.'
+        : 'Could not generate the report. Please try again.'
+      const { error } = await adminSupabase.from('research_queries')
+        .update({ status: 'error', credits_used: refundPending ? 1 : 0, error_message: message })
+        .eq('id', queryRecord.id).eq('status', 'processing')
+      if (error) console.error('Query status update failed', queryRecord.id, error)
+      console.error('Report failed', ragError)
+      throw new Error(message)
     }
   } catch (error) {
     console.error('Research generation error:', error)

@@ -1,5 +1,4 @@
 import DashLayout from '@/components/DashLayout'
-import MaintenanceBanner from '@/components/dashboard/MaintenanceBanner'
 import { createServerSupabase, getOrCreateProfile } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
@@ -14,7 +13,7 @@ export default async function DashboardPage() {
   const [profile, { data: docs }, { data: queries }] = await Promise.all([
     getOrCreateProfile(supabase, user),
     supabase.from('documents').select('id,title,status,file_type').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
-    supabase.from('research_queries').select('id,query,status,result,model_used,processing_time_ms').eq('user_id', user.id).order('created_at', { ascending: false }).limit(6),
+    supabase.from('research_queries').select('id,query,status,confidence_score:result->confidence_score,model_used').eq('user_id', user.id).order('created_at', { ascending: false }).limit(6),
   ])
 
   if (!profile) redirect('/login')
@@ -25,7 +24,7 @@ export default async function DashboardPage() {
   const readyDocs = (docs || []).filter((d: any) => d.status === 'ready').length
   const doneQ = (queries || []).filter((q: any) => q.status === 'completed')
   const avgConf = doneQ.length > 0
-    ? Math.round(doneQ.reduce((s: number, q: any) => s + (q.result?.confidence_score || 0), 0) / doneQ.length * 100)
+    ? Math.round(doneQ.reduce((s: number, q: any) => s + (q.confidence_score || 0), 0) / doneQ.length * 100)
     : 0
 
   const card: React.CSSProperties = { background: '#1a1a1d', border: '1px solid #2e2e34', borderRadius: 12, padding: 20 }
@@ -34,7 +33,6 @@ export default async function DashboardPage() {
   <DashLayout profile={profile}>
     <div style={{ padding: 32, maxWidth: 960, margin: '0 auto' }}>
 
-      <MaintenanceBanner />
         <h1 style={{ fontSize: 26, fontWeight: 700, marginBottom: 4 }}>
           Welcome back, <span style={{ color: '#f59e0b' }}>{profile.full_name?.split(' ')[0] || profile.email.split('@')[0]}</span> 👋
         </h1>
@@ -87,7 +85,7 @@ export default async function DashboardPage() {
                   <div style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 3 }}>{q.query}</div>
                   <div style={{ fontSize: 11, color: '#606068', fontFamily: 'monospace', display: 'flex', gap: 8 }}>
                     {q.model_used && <span style={{ background: '#1e1e22', padding: '1px 5px', borderRadius: 4 }}>{q.model_used.replace('gemini-1.5-', '')}</span>}
-                    {q.result?.confidence_score != null && <span style={{ color: '#f59e0b' }}>{Math.round(q.result.confidence_score * 100)}% conf</span>}
+                    {q.confidence_score != null && <span style={{ color: '#f59e0b' }}>{Math.round(q.confidence_score * 100)}% conf</span>}
                   </div>
                 </div>
               </div>
@@ -123,7 +121,7 @@ export default async function DashboardPage() {
                   {profile.plan.toUpperCase()}
                 </span>
               </div>
-              {(profile.plan === 'premium' ? ['50 credits','3 documents','Gemini Pro','Export reports'] : ['10 credits','1 document','Gemini Flash','Basic reports']).map(f => (
+              {(profile.plan === 'premium' ? ['50 credits','3 documents','AI analysis','Export reports'] : ['10 credits','1 document','AI analysis','Basic reports']).map(f => (
                 <div key={f} style={{ fontSize: 13, color: '#9898a0', padding: '3px 0', display: 'flex', gap: 8 }}><span style={{ color: '#f59e0b' }}>✓</span>{f}</div>
               ))}
               {profile.plan === 'free' && <Link href="/upgrade" style={{ display: 'block', textAlign: 'center', padding: '9px', background: '#f59e0b', color: '#000', borderRadius: 8, fontWeight: 700, fontSize: 13, marginTop: 14 }}>Upgrade to Premium →</Link>}

@@ -1,0 +1,84 @@
+# ResearchAI in plain English
+
+Upload a PDF, TXT or Markdown file. The app splits its text into searchable pieces. Ask a question and it sends up to five relevant pieces to an AI model. You get a report with citations and a confidence score. Check the citations against the paper. The score is an estimate.
+
+**Current rules** ? One credit per question. Free has 10 credits and one file up to 5 MB. Premium has 50 credits and three files up to 20 MB each. Sessions and monthly billing are future work.
+
+## Screens and buttons
+
+The page files below are under `app/`. Each row explains what you would lose if that part were missing.
+
+| File | What it does |
+|---|---|
+| layout.tsx, globals.css | RootLayout wraps every page and displays pop-up messages. The CSS supplies shared styling. |
+| page.tsx | Home introduces the product and links to sign-in and registration. |
+| signup/page.tsx | SignupPage shows registration. handleSignup checks the password and creates the account. |
+| login/page.tsx | LoginPage shows the form. handleLogin signs you in and opens the dashboard. |
+| reset-password/page.tsx | ResetPasswordPage and handleReset send a recovery link. |
+| auth/callback/route.ts | GET exchanges the email code for a login session. Recovery goes to Settings so you can change the password. |
+| dashboard/page.tsx | DashboardPage shows credit usage, files, recent questions and confidence scores. |
+| documents/page.tsx | Page loads your files and plan limits without downloading every paper's text. |
+| history/page.tsx | Page loads your profile and up to 100 recent questions together, avoiding an extra login check. |
+| settings/page.tsx | Page loads your account and recent payments. |
+| upgrade/page.tsx | Page loads your plan for checkout. |
+| dashboard, documents, history, settings and upgrade / loading.tsx | Each Loading function shows PageSkeleton while data arrives. Otherwise the wait has no placeholder. |
+| error.tsx, not-found.tsx | Error offers recovery when a screen fails. NotFound handles missing addresses. |
+
+### Interactive parts in components/
+
+| File | What it does |
+|---|---|
+| DashLayout.tsx, DashSidebar.tsx | DashLayout puts navigation beside each screen. DashSidebar shows links and credits. logout signs you out. |
+| PageSkeleton.tsx | PageSkeleton draws the temporary loading screen shared by five pages. |
+| DocumentsPage.tsx | DocumentsPage selects files. fmtBytes displays size and StatusDot shows readiness. onDrop uploads, retryDoc restarts failed processing and deleteDoc removes a file. |
+| ResearchPanel.tsx | ResearchPanel shows the question box. submit requests a report. ResultView displays it, ConfBar shows confidence and copy copies text. |
+| HistoryView.tsx | HistoryView filters and expands earlier answers. dlExport downloads JSON or text so you can keep a copy. |
+| SettingsView.tsx | SettingsView shows your profile and payments. saveName, changePw and deleteAccount handle the three account actions. |
+| UpgradeView.tsx | UpgradeView compares plans. feat draws each benefit. handleUpgrade opens Razorpay, handler verifies payment and ondismiss releases the button when checkout closes. |
+
+## Behind the screens
+
+These routes live in `app/api/`. GET reads, POST starts an action, PATCH edits and DELETE removes.
+
+| File | Why it matters |
+|---|---|
+| documents/upload/route.ts | POST checks the stored file, plan and size, then reads and indexes it. removeStoredFile cleans up rejected uploads. Direct upload keeps large files out of the API request. |
+| documents/retry/route.tsx | POST rebuilds a failed index from the saved file or text so you can retry without uploading again. |
+| documents/list/route.ts | GET lists your documents. DELETE removes the document and attempts to remove its stored file. |
+| queries/generate/route.ts | POST checks ownership and readiness, runs the AI and saves the answer. changeCredit checks the latest balance before charging or refunding so overlapping requests do not overwrite each other. |
+| queries/history/route.ts | GET provides history in smaller batches. The History screen also reads directly from the database. |
+| queries/export/route.ts | GET turns a saved answer into a JSON or text download. |
+| user/profile/route.ts | GET reads your account, PATCH edits the name and DELETE removes profile data and the login. |
+| payment/create-order/route.ts | POST creates a Razorpay order and records the pending purchase. |
+| payment/verify/route.ts | POST checks the checkout response before granting Premium. |
+| webhook/route.ts | POST receives payment confirmation from Razorpay even if the checkout window closes. |
+| admin/reset-credits/route.ts | POST is a developer tool for resetting test balances. Normal research does not need it. |
+
+## How a paper becomes an answer
+
+All five files are in `lib/ai/`.
+
+1. **document-processor.ts** ? validateFileSize checks the plan limit. extractTextFromFile chooses the reader. extractFromPDF reads PDF text and cleanText removes stray characters and spacing. Image-only scans still need OCR.
+2. **chunker.ts** ? splitIntoSentences finds sentence boundaries. estimateTokens estimates length. chunkText creates overlapping pieces so a point crossing a boundary keeps its context.
+3. **embeddings.ts** ? buildRequest prepares text for Gemini. postToGemini sends it and sleep pauses between retries. checkVector checks the 768 numbers and normalize scales them. generateEmbeddingsBatch processes document pieces and generateEmbedding processes a question. These numbers let search match meaning.
+4. **rag-pipeline.ts** ? indexDocument stores searchable pieces and clears partial work on failure. runRAGPipeline finds relevant text and asks for a report. If nothing matches, it tries the opening pieces, which can miss later details.
+5. **llm.ts** ? buildResearchPrompt combines the question and excerpts. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. generateResearchReport tries backup models and checks the returned report before displaying it.
+
+## Accounts, data and setup
+
+| File | What depends on it |
+|---|---|
+| middleware.ts | middleware checks login state and routes visitors. Protected pages verify the user before loading private information. |
+| lib/supabase/client.ts | The browser client supports login, password changes and file uploads. |
+| lib/supabase/server.ts | createServerSupabase reads login cookies. getAll and setAll read and refresh them. getOrCreateProfile restores a missing profile. createAdminSupabase handles privileged server work. |
+| supabase/SUPABASE_SETUP.sql | For a fresh database only. Defines tables, access rules and private file storage. handle_new_user creates profiles, handle_updated_at records edits and match_document_chunks finds similar text. HNSW speeds up search. |
+| types/index.ts | Defines the data shapes, plan limits, credit cost and price settings used by the app. |
+| lib/utils.ts, lib/styles.ts | Optional helpers. cn combines styles, formatDate and formatFileSize make values readable, truncate shortens text, getConfidenceLabel and getConfidenceBarColor explain scores. C stores colors. Current screens mostly style themselves. |
+| package.json, package-lock.json | Define commands and packages and pin versions for repeatable installs. |
+| next.config.js, next-env.d.ts, tsconfig.json | Configure PDF support, Next.js types, TypeScript checks and import paths. |
+| tailwind.config.ts, postcss.config.js | Configure the tools that build the site's styles. |
+| .eslintrc.json, .gitignore | Set code checks and keep local secrets, dependencies and build output out of Git. |
+| README.md, test-documents/SETUP_GUIDE.md, HOW_TO_RUN.md, CHANGES_NEEDED.md | Setup and older project notes. Check them against current code before following old instructions. |
+| test-documents/sample-research-paper.txt | Practice file for testing upload, search and answers without using personal research. |
+
+**Final live check** ? Test real sign-in, upload, retry, answers, balances, exports and payment in test mode. Check Vercel and Supabase timings together. A server interruption between a charge and a saved result still needs reconciliation.

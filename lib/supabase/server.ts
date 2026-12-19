@@ -30,14 +30,15 @@ export async function getOrCreateProfile(
     .from('profiles')
     .select('*')
     .eq('id', user.id)
-    .single()
+    .maybeSingle()
 
-  if (!error && profile) return profile
+  if (error) throw new Error('Could not load profile')
+  if (profile) return profile
 
   // Profile row missing (e.g. account existed before the DB trigger was set up) — create it now.
   const { data: created, error: createErr } = await supabase
     .from('profiles')
-    .upsert({
+    .insert({
       id: user.id,
       email: user.email ?? '',
       full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
@@ -48,6 +49,11 @@ export async function getOrCreateProfile(
     .select()
     .single()
 
+  // A concurrent request may have created it first. Never overwrite its balance.
+  if (createErr?.code === '23505') {
+    const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+    return data
+  }
   if (createErr) {
     console.error('Failed to create missing profile:', createErr.message)
     return null

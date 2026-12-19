@@ -1,7 +1,7 @@
 -- ================================================================
 -- AI RESEARCH SAAS — Complete Supabase Database Setup
 -- ================================================================
--- HOW TO USE:
+-- For a new database only. Do not rerun on an existing project.
 --   1. Open your Supabase project
 --   2. Go to SQL Editor → New Query
 --   3. Paste this ENTIRE file
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS public.document_chunks (
   user_id       UUID        REFERENCES public.profiles(id) ON DELETE CASCADE NOT NULL,
   chunk_index   INTEGER     NOT NULL,
   content       TEXT        NOT NULL,
-  embedding     vector(384),           -- all-MiniLM-L6-v2 = 384 dims
+  embedding     vector(768),           -- Gemini embeddings, 768 dimensions
   token_count   INTEGER,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -94,11 +94,10 @@ CREATE TABLE IF NOT EXISTS public.transactions (
 -- INDEXES (for performance)
 -- ================================================================
 
--- pgvector index for similarity search (IVFFlat)
+-- pgvector index for similarity search (HNSW)
 CREATE INDEX IF NOT EXISTS idx_chunks_embedding
   ON public.document_chunks
-  USING ivfflat (embedding vector_cosine_ops)
-  WITH (lists = 100);
+  USING hnsw (embedding vector_cosine_ops);
 
 -- Regular indexes
 CREATE INDEX IF NOT EXISTS idx_chunks_user    ON public.document_chunks(user_id);
@@ -204,7 +203,7 @@ CREATE OR REPLACE TRIGGER transactions_updated_at
 -- Called from: lib/ai/rag-pipeline.ts → runRAGPipeline()
 -- ================================================================
 CREATE OR REPLACE FUNCTION match_document_chunks(
-  query_embedding   vector(384),
+  query_embedding   vector(768),
   match_user_id     UUID,
   match_document_id UUID    DEFAULT NULL,
   match_threshold   FLOAT   DEFAULT 0.25,

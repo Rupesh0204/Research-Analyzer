@@ -1,4 +1,5 @@
 'use client'
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 
@@ -109,6 +110,7 @@ function ResultView({ result, qId, ms, model }: { result: Result; qId: string; m
 }
 
 export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Profile }) {
+  const router = useRouter()
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
@@ -120,12 +122,13 @@ export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Pro
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (tooShort || !canQ) return
+    if (loading || tooShort || !canQ) return
     setLoading(true); setResult(null); setErr(null); setQId(null)
     const tid = toast.loading('Running RAG pipeline…')
     try {
       const res = await fetch('/api/queries/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: query.trim(), document_id: doc.id }) })
       const data = await res.json()
+      if (res.ok || res.status === 402) router.refresh()
       if (!res.ok) throw new Error(data.error)
       setResult(data.result); setQId(data.query_id)
       setMeta({ ms: data.processing_time_ms, model: data.model_used, credits: data.credits_remaining, chunks: data.chunks_analyzed })

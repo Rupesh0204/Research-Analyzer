@@ -1,4 +1,5 @@
 'use client'
+import ReportEvidence from '@/components/ReportEvidence'
 import CustomAnswer from '@/components/CustomAnswer'
 import DataInsightsView from '@/components/DataInsightsView'
 import RelatedPapers from '@/components/RelatedPapers'
@@ -41,6 +42,10 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
       ...aimSections(result).map(section => section.title + '\n' + section.text),
       `Key Points:\n${result.key_points.map((p, i) => `${i + 1}. ${p}`).join('\n')}`,
       `Insights:\n${result.insights.map(i => `\u2022 ${i}`).join('\n')}`,
+      ...(result.methodology ? ['Methodology\n' + result.methodology] : []),
+      ...(result.limitations ? ['Limitations\n' + result.limitations] : []),
+      ...(result.evidence_note ? [result.evidence_note] : []),
+      ...result.citations.map((citation, i) => '[' + (i + 1) + '] ' + citation.source + '\n' + citation.text),
       ...dataInsightLines(result),
       ...figureLines(result),
       ...relatedPaperLines(result),
@@ -127,31 +132,12 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
         </div>
       )}
 
-      {result.citations?.length > 0 && (
-        <div>
-          <div style={secLbl}>Citations ({result.citations.length})</div>
-          {result.citations.map((c: any, i: number) => (
-            <div key={i} style={{ ...box, fontSize: 12, marginBottom: 6 }}>
-              <div style={{ fontFamily: 'monospace', color: '#606068', marginBottom: 4 }}>
-                [{i + 1}] {c.source}
-                {c.relevance_score != null && <span style={{ color: '#f59e0b', marginLeft: 8 }}>{Math.round(Number(c.relevance_score) * 100)}% match</span>}
-              </div>
-              <div style={{ fontStyle: 'italic', color: '#9898a0' }}>&quot;{c.text}&quot;</div>
-            </div>
-          ))}
-        </div>
-      )}
-
+      <ReportEvidence result={result} />
       <DataInsightsView result={result} />
       <FigureList result={result} />
       <PaperReferences result={result} />
       <RelatedPapers result={result} />
 
-      {result.limitations && (
-        <div style={{ ...box, fontSize: 12, color: '#9898a0', borderColor: '#3e3e45' }}>
-          <strong>⚠ Limitations: </strong>{result.limitations}
-        </div>
-      )}
     </div>
   )
 }
@@ -239,7 +225,7 @@ export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Pro
             </ul>
             <p>
               The AI uses up to five passages and may miss details. Its confidence score is an estimate.
-              Check important claims against the original document.
+              Match the numbers in brackets to the quotes under Citations. Check their meaning against the original paper.
             </p>
             <p style={{ marginTop: 8 }}>Reading this guide is free. Generating the overview costs 1 credit.</p>
           </details>

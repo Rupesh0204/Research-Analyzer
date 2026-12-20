@@ -13,6 +13,8 @@ Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choos
 
 Generate Insights also copies the paper's reference list from the saved text. Open **References from the paper** to see it. These are the sources the authors listed. The separate Citations section supports the AI answer.
 
+**Checking a report** - Match the number after a statement to the quote under Citations. Passage numbers refer to the excerpts used for that answer, not PDF pages. New reports warn you if the app dropped a statement during its evidence checks. Older reports keep their original citations.
+
 Both AI answers use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
 
 **Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium has 50 credits and three files up to 20 MB each. Sessions and monthly billing are future work.
@@ -48,6 +50,7 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | DashLayout.tsx, DashSidebar.tsx | DashLayout puts navigation beside each screen. DashSidebar shows links and credits. logout signs you out. |
 | PageSkeleton.tsx | PageSkeleton draws the temporary loading screen shared by five pages. |
 | DocumentsPage.tsx | DocumentsPage selects files. fmtBytes displays size and StatusDot shows readiness. onDrop uploads, retryDoc restarts failed processing and deleteDoc removes a file. |
+| ReportEvidence.tsx | ReportEvidence shows the method, limitations, warnings and numbered quotes in reports and History. Copy and downloads keep those numbers. |
 | CustomAnswer.tsx | CustomAnswer displays the answer and expandable quotes in Documents and History. Copy takes only the answer. Older answers keep their saved quotes. |
 | ResearchPanel.tsx | The expandable guide explains the report without contacting the AI. submit sends your choice. ResultView shows the response, ConfBar displays confidence and copy puts the text on your clipboard. |
 | HistoryView.tsx | HistoryView filters and expands earlier answers. dlExport downloads JSON or text so you can keep a copy. |
@@ -80,7 +83,7 @@ These files are in `lib/ai/`.
 2. **chunker.ts** - chunkText keeps short headings and table rows in overlapping passages. chunkEnd looks for a natural break within 2,400 characters. safeOffset avoids splitting Unicode characters. estimateTokens estimates passage length.
 3. **embeddings.ts** - buildRequest prepares text for Gemini. postToGemini sends it and sleep pauses between retries. checkVector checks the 768 numbers and normalize scales them. generateEmbeddingBatches sends up to 20 passages at a time and generateEmbedding processes a question. These numbers let search match meaning.
 4. **rag-pipeline.ts** - indexDocument saves each batch before processing the next to reduce memory use. It clears partial work if a batch fails. runRAGPipeline finds relevant text and asks for a report. For Custom Prompt, targetedPassages reads your selected document while semanticSearch looks for related passages. For insights, it checks the opening passages if search misses aim keywords. If nothing matches, it tries the opening pieces, which can miss later details.
-5. **llm.ts** - buildResearchPrompt combines the question and excerpts for a full report or a focused answer. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. verifiedQuote checks the wording against the paper. customAnswer keeps unique quotes found in the retrieved passages and assigns their passage numbers. A wording match alone cannot prove the answer is correct. generateResearchReport tries backup models and checks the returned report before displaying it.
+5. **llm.ts** - buildResearchPrompt combines the question and excerpts for a full report or a focused answer. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. customAnswer keeps unique quotes found in the retrieved passages and assigns their passage numbers. A wording match alone cannot prove the answer is correct. generateResearchReport tries backup models and checks the returned report before displaying it.
 
 6. **references.ts** - headingText cleans section labels and isReferenceHeading recognizes common English bibliography headings. extractReferences copies the original lines until the next recognized section. Unusual layouts can cause missing or extra lines. paperEvidence in the generation route tries the original file if the saved text is missing or looks cut off.
 
@@ -91,6 +94,8 @@ These files are in `lib/ai/`.
 9. **related-papers.ts** - words selects short topic terms. lookup requests paper titles, years and IDs with a timeout. findRelatedPapers filters duplicates, checks title overlap and uses the paper opening locally to reduce self-matches.
 
 10. **sections.ts** - selectSections checks the section names returned by classifySections in llm.ts. sectionNames recognizes common English headings. sectionPassages uses consider to pick a passage per requested section, giving preference to passages that contain question terms. Unusual headings or missing text can limit these matches. The regular search still contributes passages, up to five in total.
+
+11. **grounded-report.ts** - groundedReport builds the report from checked statements. clean and verifiedQuote match quoted wording within a passage. numbers checks numerical values, sharesTerm looks for a common subject word and conflicts flags some reversed findings. claim and claims attach citation numbers and remove unsupported items. These checks can miss changes in meaning or reject valid paraphrases. If no summary passes, the app tries the next model.
 
 ## Accounts, data and setup
 

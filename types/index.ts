@@ -102,6 +102,7 @@ export interface PaperSearch {
 }
 
 export interface ResearchResult {
+  evidence_note?: string
   related?: PaperSearch
   figures?: PaperFigure[]
   data_insights?: DataInsights

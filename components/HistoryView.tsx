@@ -1,4 +1,5 @@
 'use client'
+import ReportEvidence from '@/components/ReportEvidence'
 import CustomAnswer from '@/components/CustomAnswer'
 import DataInsightsView from '@/components/DataInsightsView'
 import RelatedPapers from '@/components/RelatedPapers'
@@ -149,6 +150,7 @@ export default function HistoryView({ queries }: { queries: Query[] }) {
                       ))}
                     </div>
                   )}
+                  <ReportEvidence result={q.result} />
                   <DataInsightsView result={q.result} />
                   <FigureList result={q.result} />
                   <PaperReferences result={q.result} />

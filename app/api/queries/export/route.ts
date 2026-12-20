@@ -1,4 +1,5 @@
 // GET /api/queries/export?id=<query_id>&format=json|txt
+import { relatedPaperLines } from '@/lib/paper-links'
 import { figureLines } from '@/lib/figure-lines'
 import { dataInsightLines } from '@/lib/data-insight-lines'
 import { referenceText } from '@/lib/reference-text'
@@ -75,6 +76,9 @@ export async function GET(request: NextRequest) {
 
     const figures = figureLines(result)
     if (figures.length) lines.push('', ...figures)
+
+    const related = relatedPaperLines(result)
+    if (related.length) lines.push('', ...related)
 
     const references = referenceText(result)
     if (references) lines.push('', 'REFERENCES FROM THE PAPER', '-'.repeat(40), references)

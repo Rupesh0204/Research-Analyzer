@@ -1,7 +1,9 @@
 'use client'
 import DataInsightsView from '@/components/DataInsightsView'
+import RelatedPapers from '@/components/RelatedPapers'
 import FigureList from '@/components/FigureList'
 import PaperReferences from '@/components/PaperReferences'
+import { relatedPaperLines } from '@/lib/paper-links'
 import { figureLines } from '@/lib/figure-lines'
 import { dataInsightLines } from '@/lib/data-insight-lines'
 import { referenceText } from '@/lib/reference-text'
@@ -40,6 +42,7 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
       `Insights:\n${result.insights.map(i => `\u2022 ${i}`).join('\n')}`,
       ...dataInsightLines(result),
       ...figureLines(result),
+      ...relatedPaperLines(result),
       ...(references ? ['References from the paper\n' + references] : []),
       `Confidence: ${Math.round(result.confidence_score * 100)}%`,
     ].join('\n\n')
@@ -130,6 +133,7 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
       <DataInsightsView result={result} />
       <FigureList result={result} />
       <PaperReferences result={result} />
+      <RelatedPapers result={result} />
 
       {result.limitations && (
         <div style={{ ...box, fontSize: 12, color: '#9898a0', borderColor: '#3e3e45' }}>
@@ -143,6 +147,7 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
 export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Profile }) {
   const router = useRouter()
   const [query, setQuery] = useState('')
+  const [searchRelated, setSearchRelated] = useState(false)
   const [pending, setPending] = useState<ResearchMode | null>(null)
   const busy = pending !== null
   const [report, setReport] = useState<GenerateResponse | null>(null)
@@ -158,7 +163,7 @@ export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Pro
     setPending(mode)
     setErr(null)
     const request: GenerateRequest = mode === 'insights'
-      ? { mode, document_id: doc.id }
+      ? { mode, document_id: doc.id, search_related: searchRelated }
       : { mode, document_id: doc.id, query: query.trim() }
     try {
       const res = await fetch('/api/queries/generate', {
@@ -226,6 +231,17 @@ export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Pro
             </p>
             <p style={{ marginTop: 8 }}>Reading this guide is free. Generating the overview costs 1 credit.</p>
           </details>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, marginBottom: 14, cursor: 'pointer' }}>
+            <input type="checkbox" checked={searchRelated} disabled={busy || !canQ}
+              onChange={event => setSearchRelated(event.target.checked)}
+              style={{ marginTop: 3, accentColor: '#f59e0b' }} />
+            <span style={{ fontSize: 13, lineHeight: 1.5 }}>
+              Find related papers
+              <span style={{ display: 'block', color: '#b4b4bd', fontSize: 12 }}>
+                Shares topic keywords with Semantic Scholar and, if needed, Crossref. No extra credit.
+              </span>
+            </span>
+          </label>
           <button type="button" disabled={busy || !canQ} onClick={() => submit('insights')}
             style={{ ...button, background: '#f59e0b', color: '#16130c', opacity: busy || !canQ ? 0.5 : 1 }}>
             {pending === 'insights' ? 'Generating insights...' : 'Generate Insights \u00b7 1 credit'}

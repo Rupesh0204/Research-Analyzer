@@ -9,6 +9,8 @@ Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choos
 
 **Figure captions** lists the labels and descriptions found in the paper. Expand it to read them in document order. It appears only when a caption is recognized. The app extracts text only, so it cannot show the original images or read labels inside scans.
 
+**Find related papers** is off by default. Check it before Generate Insights to share up to six keywords from the AI topic with Semantic Scholar and, if needed, Crossref. The topic can reveal the research subject. The search does not send the uploaded file. It costs no extra credit. Up to three title matches appear with links. Check their relevance before citing them. Search failures leave the report usable.
+
 Generate Insights also copies the paper's reference list from the saved text. Open **References from the paper** to see it. These are the sources the authors listed. The separate Citations section supports the AI answer.
 
 Both AI answers use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
@@ -85,6 +87,8 @@ These files are in `lib/ai/`.
 
 8. **figures.ts** - captionLine cleans Markdown formatting. extractFigures looks for numbered Figure or Fig. labels, joins wrapped caption lines and skips repeated labels and common mentions. Unusual formats can lead to missing or shortened captions.
 
+9. **related-papers.ts** - words selects short topic terms. lookup requests paper titles, years and IDs with a timeout. findRelatedPapers filters duplicates, checks title overlap and uses the paper opening locally to reduce self-matches.
+
 ## Accounts, data and setup
 
 | File | What depends on it |
@@ -94,6 +98,7 @@ These files are in `lib/ai/`.
 | lib/supabase/server.ts | createServerSupabase reads login cookies. getAll and setAll read and refresh them. getOrCreateProfile restores a missing profile. createAdminSupabase handles privileged server work. |
 | supabase/SUPABASE_SETUP.sql | For a fresh database only. Defines tables, access rules and private file storage. handle_new_user creates profiles, handle_updated_at records edits and match_document_chunks finds similar text. HNSW speeds up search. |
 | types/index.ts | Defines the data shapes, plan limits, credit cost and price settings used by the app. |
+| components/RelatedPapers.tsx, lib/paper-links.ts | RelatedPapers shows saved matches in reports and History. paperUrl builds links from database IDs. relatedPaperLines adds them to Copy and TXT. JSON includes the saved matches. |
 | components/FigureList.tsx, lib/figure-lines.ts | FigureList shows expandable captions in new insights and History. figureLines formats them for Copy and TXT. JSON keeps each label and caption together. |
 | components/DataInsightsView.tsx, lib/data-insight-lines.ts | DataInsightsView displays measurements and source rows in reports and History. dataInsightLines formats the same information for Copy and TXT. JSON keeps the structured data. |
 | components/PaperReferences.tsx, lib/reference-text.ts | PaperReferences shows the expandable list in reports and History. referenceText supplies the same text for Copy and TXT downloads, including a warning if the original was unavailable. JSON preserves the saved fields. |

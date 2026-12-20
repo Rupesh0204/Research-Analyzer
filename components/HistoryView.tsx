@@ -1,5 +1,6 @@
 'use client'
 import DataInsightsView from '@/components/DataInsightsView'
+import RelatedPapers from '@/components/RelatedPapers'
 import FigureList from '@/components/FigureList'
 import PaperReferences from '@/components/PaperReferences'
 import { aimSections } from '@/lib/aim-sections'
@@ -148,6 +149,7 @@ export default function HistoryView({ queries }: { queries: Query[] }) {
                   <DataInsightsView result={q.result} />
                   <FigureList result={q.result} />
                   <PaperReferences result={q.result} />
+                  <RelatedPapers result={q.result} />
                 </>
               ) : (
                 <div style={{ padding: 12, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, fontSize: 13, color: '#ef4444' }}>

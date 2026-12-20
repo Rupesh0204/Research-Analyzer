@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
 import { extractTextFromFile } from '@/lib/ai/document-processor'
+import { findRelatedPapers } from '@/lib/ai/related-papers'
 import { extractFigures } from '@/lib/ai/figures'
 import { extractDataInsights } from '@/lib/ai/data-insights'
 import { extractReferences } from '@/lib/ai/references'
@@ -173,9 +174,19 @@ export async function POST(request: NextRequest) {
         mode
       )
 
+      // Never accept suggested paper links from the language model.
+      delete result.related
       // Derive measurements, table comparisons, captions and references from the source text.
       if (mode === 'insights') {
-        Object.assign(result, await paperEvidence(supabase, user.id, document))
+        const opening = 'raw_text' in document && typeof document.raw_text === 'string' ? document.raw_text.slice(0, 2500) : ''
+        const [evidence, related] = await Promise.all([
+          paperEvidence(supabase, user.id, document),
+          body.search_related === true
+            ? findRelatedPapers(result.topic, opening)
+            : undefined,
+        ])
+        Object.assign(result, evidence)
+        if (related) result.related = related
       }
 
       const processingTime = Date.now() - startTime

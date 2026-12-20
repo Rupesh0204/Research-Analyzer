@@ -88,7 +88,21 @@ export interface PaperFigure {
   caption: string
 }
 
+export interface RelatedPaper {
+  url?: string
+  source: 'Semantic Scholar' | 'Crossref'
+  id: string
+  title: string
+  year?: number
+}
+
+export interface PaperSearch {
+  status: 'found' | 'empty' | 'unavailable'
+  papers: RelatedPaper[]
+}
+
 export interface ResearchResult {
+  related?: PaperSearch
   figures?: PaperFigure[]
   data_insights?: DataInsights
   mode?: ResearchMode
@@ -134,7 +148,7 @@ export interface UploadResponse {
 }
 
 export type GenerateRequest = { document_id: string } & (
-  | { mode: 'insights' }
+  | { mode: 'insights'; search_related?: boolean }
   | { mode?: 'custom'; query: string }
 )
 

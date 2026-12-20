@@ -4,8 +4,10 @@ import { supabase } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
+import { ConfirmationNotice, ResendButton } from '@/components/SignupConfirmation'
 
-export default function LoginPage() {
+export default function LoginPage({ searchParams }: { searchParams: { confirmation?: string; error?: string } }) {
+  const [unconfirmed, setUnconfirmed] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -16,6 +18,7 @@ export default function LoginPage() {
     setLoading(true)
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
+      if (error.code === 'email_not_confirmed') setUnconfirmed(email.trim())
       toast.error(error.message)
       setLoading(false)
     } else {
@@ -41,6 +44,8 @@ export default function LoginPage() {
           <p style={{ color: '#9898a0', fontSize: 14 }}>Sign in to your workspace</p>
         </div>
 
+        <ConfirmationNotice status={searchParams.confirmation} authError={searchParams.error} />
+        {unconfirmed && email.trim() === unconfirmed && <ResendButton key={unconfirmed} email={unconfirmed} />}
         <form onSubmit={handleLogin} style={{ background: '#1a1a1d', border: '1px solid #2e2e34', borderRadius: 14, padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#9898a0', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Email</label>

@@ -41,8 +41,12 @@ The page files below are under `app/`. Each row explains what you would lose if 
 |---|---|
 | layout.tsx, globals.css | RootLayout wraps every page and displays pop-up messages. The CSS supplies shared styling. |
 | page.tsx | Home introduces the product and links to sign-in and registration. |
-| signup/page.tsx | SignupPage shows registration. handleSignup checks the password and creates the account. |
-| login/page.tsx | LoginPage shows the form. handleLogin signs you in and opens the dashboard. |
+| signup/page.tsx | handleSignup opens InboxCard when Supabase requires confirmation. An immediate session still opens the dashboard. |
+| login/page.tsx | handleLogin signs you in. Unconfirmed accounts can request a new email. |
+| components/SignupConfirmation.tsx and its CSS module | InboxCard shows the registered address. ResendButton waits between requests. ConfirmationNotice explains success or a failed link. |
+| auth/confirm/route.ts | GET checks the signup link, then redirects to login without saving a browser session. Password recovery keeps its separate callback. |
+| supabase/emails/confirm-signup-design-only.html | Copy into Supabase's Confirm signup email template to change the inbox design immediately. Both links use the built-in confirmation URL. |
+| supabase/emails/confirm-signup.html | After deploying /auth/confirm, use this version instead to confirm and return to login. Set the Supabase Site URL to the published origin without a trailing slash and allow the full /auth/confirm redirect URL. |
 | reset-password/page.tsx | ResetPasswordPage and handleReset send a recovery link. |
 | auth/callback/route.ts | GET exchanges the email code for a login session. Recovery goes to Settings so you can change the password. |
 | dashboard/page.tsx | DashboardPage shows credit usage, files, recent questions and confidence scores. |

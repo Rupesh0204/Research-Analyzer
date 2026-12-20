@@ -4,31 +4,42 @@ import { supabase } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
+import { InboxCard } from '@/components/SignupConfirmation'
 
 export default function SignupPage() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [pending, setPending] = useState('')
   const router = useRouter()
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault()
     if (password.length < 6) { toast.error('Password must be at least 6 characters'); return }
     setLoading(true)
-    const { error } = await supabase.auth.signUp({
-      email, password,
-      options: { data: { full_name: name.trim() } },
-    })
-    if (error) {
-      toast.error(error.message)
-      setLoading(false)
-    } else {
-      toast.success('Account created! Welcome 🎉')
-      router.push('/dashboard')
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(), password,
+        options: { emailRedirectTo: window.location.origin + '/auth/confirm', data: { full_name: name.trim() } },
+      })
+      if (error) { toast.error(error.message); return }
+      if (!data.session) {
+        setPassword('')
+        setPending(email.trim())
+        return
+      }
+      toast.success('Welcome to ResearchAI!')
+      router.replace('/dashboard')
       router.refresh()
+    } catch {
+      toast.error('Could not connect. Please try again.')
+    } finally {
+      setLoading(false)
     }
   }
+
+  if (pending) return <InboxCard email={pending} edit={() => setPending('')} />
 
   const inp = { width: '100%', padding: '11px 14px', background: '#1e1e22', border: '1px solid #2e2e34', borderRadius: '8px', color: '#f1f1f3', fontSize: '14px', fontFamily: 'inherit', outline: 'none' }
   const lbl = { display: 'block', fontSize: '12px', fontWeight: 600, color: '#9898a0', marginBottom: '6px', textTransform: 'uppercase' as const, letterSpacing: '0.05em' }

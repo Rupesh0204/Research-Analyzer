@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confirm your ResearchAI email</title>
+</head>
+<body style="margin:0;padding:0;background:#101012;font-family:Arial,Helvetica,sans-serif;color:#f6f6f8;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Confirm your email to start exploring papers with 10 free research credits.</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#101012">
+    <tr><td align="center" style="padding:36px 14px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#1b1b1f" style="max-width:520px;border:1px solid #37373e;border-radius:18px;">
+        <tr><td style="padding:28px 28px 22px;border-bottom:1px solid #38383f;">
+          <table role="presentation" cellspacing="0" cellpadding="0">
+            <tr>
+              <td width="36" height="36" align="center" bgcolor="#fbb024" style="border-radius:10px;font-size:21px;font-weight:bold;color:#171005;">R</td>
+              <td style="padding-left:10px;font-size:21px;font-weight:bold;color:#ffffff;">ResearchAI</td>
+            </tr>
+          </table>
+        </td></tr>
+        <tr><td style="padding:30px 28px;">
+          <p style="margin:0 0 12px;font-size:12px;font-weight:bold;letter-spacing:1.8px;color:#ffc35c;">WELCOME TO RESEARCHAI</p>
+          <h1 style="margin:0 0 16px;font-size:28px;line-height:35px;color:#ffffff;">Confirm your email</h1>
+          <p style="margin:0 0 24px;font-size:16px;line-height:25px;color:#d2d2dc;">You’re one step away from your first research report. Confirm this address, then sign in with the password you chose.</p>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr><td bgcolor="#fbb024" align="center" style="border-radius:10px;">
+              <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email" style="display:block;padding:16px 12px;font-size:16px;font-weight:bold;color:#171005;text-decoration:none;">Confirm my email &rarr;</a>
+            </td></tr>
+          </table>
+          <p style="margin:26px 0 0;padding:16px;background:#26262c;border-radius:10px;font-size:14px;line-height:22px;color:#dedee5;"><strong style="color:#ffc35c;">10 free research credits</strong><br>Upload a paper, ask a question, and check the answer against quoted passages.</p>
+          <p style="margin:22px 0 0;font-size:13px;line-height:21px;color:#b9b9c5;">Button not working? <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email" style="color:#ffca69;">Open the confirmation link</a> in your browser.</p>
+        </td></tr>
+        <tr><td style="padding:20px 28px;border-top:1px solid #38383f;font-size:13px;line-height:21px;color:#b9b9c5;">
+          If you didn’t sign up for ResearchAI, you can safely ignore this email. Please keep this link private.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

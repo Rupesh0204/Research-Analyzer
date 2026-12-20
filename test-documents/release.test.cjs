@@ -17,6 +17,52 @@ function load(file, deps = {}) {
   return result
 }
 const checkout = load('lib/monthly-checkout.ts')
+
+test('Confirmation email returns to login without setting a session, including across browsers', async () => {
+  const { NextRequest } = require('next/server')
+  const template = fs.readFileSync('supabase/emails/confirm-signup.html', 'utf8')
+  const links = [...template.matchAll(/href="([^"]+)"/g)].map(match => match[1]
+    .replace('{{ .SiteURL }}', 'https://app.test').replace('{{ .TokenHash }}', 'example').replace('&amp;', '&'))
+  assert.equal(links.length, 2)
+  assert.equal(links[0], links[1])
+  const success = { data: { user: { email_confirmed_at: '2026-01-01' } }, error: null }
+  const { GET } = load('app/auth/confirm/route.ts', {
+    '@supabase/ssr': { createServerClient: (_, __, opts) => ({ auth: {
+      verifyOtp({ token_hash, type }) {
+        assert.equal(type, 'email')
+        assert.deepEqual(opts.cookies.getAll(), [])
+        if (token_hash === 'offline') throw new Error('offline')
+        return token_hash === 'example' ? success : { error: { status: 403 } }
+      },
+      exchangeCodeForSession: () => success,
+    } }) },
+  })
+  for (const [url, status] of [
+    [links[0], 'success'], ['https://app.test/auth/confirm?code=sample', 'success'],
+    [links[0].replace('example', 'expired'), 'invalid'], ['https://app.test/auth/confirm', 'invalid'],
+    [links[0].replace('example', 'offline'), 'unavailable'],
+  ]) {
+    const response = await GET(new NextRequest(url))
+    assert.equal(response.status, 303)
+    assert.equal(response.headers.get('location'), 'https://app.test/login?confirmation=' + status)
+    assert.equal(response.headers.get('set-cookie'), null)
+    assert.match(response.headers.get('cache-control'), /no-store/)
+  }
+})
+
+test('Inbox and login show signup instructions and recovery messages', () => {
+  const { InboxCard, ConfirmationNotice } = load('components/SignupConfirmation.tsx', {
+    '@/lib/supabase/client': { supabase: {} }, './SignupConfirmation.module.css': {},
+  })
+  const render = (component, props) => renderToStaticMarkup(React.createElement(component, props))
+  const html = render(InboxCard, { email: 'sample@example.test' })
+  assert.match(html, /sample@example.test/)
+  assert.match(html, /Resend email in 60s/)
+  assert.match(html, /href="\/login"/)
+  assert.match(render(ConfirmationNotice, { status: 'success' }), /Email confirmed/)
+  assert.match(render(ConfirmationNotice, { status: 'invalid' }), /expired/)
+  assert.equal(render(ConfirmationNotice, {}), '')
+})
 const uid = '11111111-1111-1111-1111-111111111111'
 const queryId = '22222222-2222-2222-2222-222222222222'
 const now = Math.floor(Date.now() / 1000)

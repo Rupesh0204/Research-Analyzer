@@ -1,6 +1,6 @@
 # ResearchAI in plain English
 
-**Workspace Phase 1 is prepared locally.** The current screens stay unchanged. Projects, chats and per-chat file limits are behind a disabled setting. The [workspace guide](workspace.md) explains the future migration and how older documents and answers are kept. No live SQL is due now.
+**Workspace Phases 1 and 2 are ready locally.** The workspace stays off until the planned database migration. Free users can attach one file per chat and Premium users can attach three. Answers still use one selected paper until Phase 3. The [workspace guide](workspace.md) explains the controls and how older documents and answers are kept.
 
 Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choose how to explore it.
 

@@ -12,7 +12,7 @@ The app currently stores files in Storage, text and embeddings in Postgres, and 
 - Each imported document gets its own chat. Earlier questions follow their document. Questions with a deleted source appear in an Earlier research chat for their owner.
 - Each saved question becomes a user message and its result becomes an assistant message. Failed questions keep their status. Deleting a chat detaches its files and answers so they stay available in Documents and History.
 - A Free chat can hold one active file up to 5 MB. Premium allows three up to 20 MB each. PDF, TXT and Markdown share these slots. Processing and ready files count. Failed uploads need a free slot to retry. A downgrade never deletes existing files.
-- Research still uses one selected document in Phase 1. Combined answers and follow-up context belong to Phase 3. The credit rules are unchanged.
+- Research uses one selected document through Phase 2. Combined answers and follow-up context belong to Phase 3. The credit rules are unchanged.
 
 ## Files and functions
 
@@ -25,6 +25,23 @@ The app currently stores files in Storage, text and embeddings in Postgres, and 
 | app/api/queries/generate/route.ts | An optional chat_id restricts the selected document before starting research or charging a credit. |
 | test-documents/release.test.cjs | Exercises the disabled setting, owner checks, message order and compatibility with older document lists. |
 | test-documents/workspace.sql | Disposable local test fixtures for import, reruns, ownership, plan limits, retries and preservation. Never paste this test file into Supabase. |
+
+## Phase 2 workspace screens
+
+Open Workspace from the dashboard after rollout. Start a chat, optionally put it in a project, attach files and select a ready paper. Reopen the chat to see saved answers. Deleting a project leaves its chats under Unfiled.
+
+| File | What it does and why |
+|---|---|
+| middleware.ts and app/workspace/page.tsx | Check sign-in, the workspace setting and the account profile before showing the page. |
+| DashLayout.tsx and DashSidebar.tsx | Show the Workspace link only when enabled so existing users avoid an unavailable page. |
+| components/workspace/Workspace.tsx | newChat creates a chat, visit opens it by URL and change saves edits. Search, pin, rename, move and delete help organize long chat lists. |
+| components/workspace/client.ts | requestJson handles API errors. loadList fetches every page. visibleChats filters and sorts chats. newChatTitle avoids duplicate defaults. remainingSlots checks how many files fit. |
+| components/workspace/ChatRoom.tsx | Shows saved messages and loads earlier ones with loadOlder. Submitting a question uses the selected file and keeps the existing downloads and feedback controls. |
+| components/workspace/Papers.tsx | update handles uploads and file actions. Files upload in sequence so a failure can be shown separately. Preview opens a paper inside the chat. |
+| app/api/documents/preview/route.ts | Checks the account, chat and file before returning a temporary link so the file can stay private. |
+| lib/upload-paper.ts and DocumentsPage.tsx | uploadPaper sends the file to storage and starts indexing. Both screens share this code. The original Documents screen still works without a chat ID. |
+| components/workspace/Workspace.module.css | Sizes the sidebar, chat and paper preview. Small screens can hide the sidebar to make room for messages. |
+| test-documents/release.test.cjs | Local checks cover chat lists, file limits, upload failures, older uploads and preview permissions. |
 
 ## API notes for Phase 2
 

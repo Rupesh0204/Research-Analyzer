@@ -3,6 +3,7 @@ import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server
 import { chatMessages, isWorkspaceId, workspaceEnabled, workspaceFields } from '@/lib/workspace'
 
 type Context = { params: { resource: string } }
+export const dynamic = 'force-dynamic'
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
 const columns = {
   projects: 'id,title,created_at,updated_at',

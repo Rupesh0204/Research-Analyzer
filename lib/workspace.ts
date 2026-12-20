@@ -54,3 +54,5 @@ export function chatMessages(turns: Turn[]) {
     ]
   })
 }
+
+export type ChatMessage = ReturnType<typeof chatMessages>[number]

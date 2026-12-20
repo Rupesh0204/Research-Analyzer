@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 
 interface Profile { id: string; email: string; full_name: string | null; plan: string; credits: number; total_queries: number }
 
-export default function DashSidebar({ profile }: { profile: Profile }) {
+export default function DashSidebar({ profile, workspace }: { profile: Profile; workspace?: boolean }) {
   const path = usePathname()
   const router = useRouter()
   const maxCredits = profile.plan === 'premium' ? 50 : 10
@@ -20,6 +20,7 @@ export default function DashSidebar({ profile }: { profile: Profile }) {
   }
 
   const navItems = [
+    ...(workspace ? [{ href: '/workspace', label: 'Research workspace', emoji: '✦' }] : []),
     { href: '/dashboard', label: 'Dashboard', emoji: '🏠' },
     { href: '/documents', label: 'Documents', emoji: '📄' },
     { href: '/history', label: 'History', emoji: '🕐' },

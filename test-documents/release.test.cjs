@@ -18,6 +18,104 @@ function load(file, deps = {}) {
 }
 const checkout = load('lib/monthly-checkout.ts')
 
+test('Workspace filters, pins, chat names and plan slots work together', () => {
+  const { visibleChats, remainingSlots, newChatTitle } = load('components/workspace/client.ts')
+  const chats = [
+    { title: 'New chat', project_id: null, updated_at: '2026-01-01', pinned: false },
+    { title: 'Wind', project_id: 'energy', updated_at: '2026-02-01', pinned: false },
+    { title: 'Solar', project_id: 'energy', updated_at: '2026-01-01', pinned: true },
+  ]
+  assert.equal(newChatTitle(chats), 'New chat 2')
+  assert.deepEqual(visibleChats(chats, 'energy', '').map(c => c.title), ['Solar', 'Wind'])
+  assert.equal(visibleChats(chats, 'none', '')[0].title, 'New chat')
+  assert.equal(visibleChats(chats, '', '  SOl ')[0].title, 'Solar')
+  const papers = [{ status: 'ready' }, { status: 'processing' }, { status: 'error' }]
+  assert.equal(remainingSlots(papers, 1), 0)
+  assert.equal(remainingSlots(papers, 3), 1)
+})
+
+test('Workspace loads all pages of chats and removes repeated IDs', async t => {
+  const { loadList } = load('components/workspace/client.ts')
+  t.mock.method(globalThis, 'fetch', async url => {
+    const offset = new URL('https://app.test' + url).searchParams.get('offset')
+    const ids = offset === '0' ? [1, 2] : [2, 3]
+    return Response.json({ chats: ids.map(id => ({ id })), hasMore: offset === '0' })
+  })
+  assert.deepEqual((await loadList('chats')).map(c => c.id), [1, 2, 3])
+})
+
+test('Upload helper keeps legacy requests unchanged and binds workspace uploads to their chat', async t => {
+  const bodies = []
+  const supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: uid } } } }) },
+    storage: { from: () => ({ upload: async () => ({ error: null }) }) },
+  }
+  const { uploadPaper } = load('lib/upload-paper.ts', { '@/lib/supabase/client': { supabase } })
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/documents/upload')
+    bodies.push(JSON.parse(options.body))
+    return Response.json({ document: { id: 'doc' } })
+  })
+  await uploadPaper({ name: 'legacy.pdf' }, () => {})
+  await uploadPaper({ name: 'new.pdf' }, () => {}, queryId)
+  assert.deepEqual(Object.keys(bodies[0]).sort(), ['filename', 'storagePath'])
+  assert.equal(bodies[1].chat_id, queryId)
+  assert.ok(bodies[1].storagePath.startsWith(uid + '/'))
+})
+
+test('Private preview checks the account, paper and chat before creating a temporary link', async () => {
+  const { deps, state, db } = setup()
+  const filters = {}
+  db.from = () => ({
+    select() { return this }, eq(k, v) { filters[k] = v; return this },
+    maybeSingle() { return { data: state.paper } },
+  })
+  db.storage = { from: () => ({ createSignedUrl(path, seconds) {
+    assert.equal(path, uid + '/sample.pdf')
+    assert.equal(seconds, 300)
+    return { data: { signedUrl: 'https://example.test/preview' } }
+  } }) }
+  const { GET } = load('app/api/documents/preview/route.ts', {
+    ...deps, '@/lib/workspace': { ...load('lib/workspace.ts'), workspaceEnabled: () => true },
+  })
+  const request = { nextUrl: new URL('https://app.test/api/documents/preview?id=' + queryId + '&chat_id=' + uid) }
+  state.paper = { storage_path: 'other/sample.pdf', file_type: 'pdf' }
+  assert.equal((await GET(request)).status, 404)
+  state.paper.storage_path = uid + '/sample.pdf'
+  const res = await GET(request)
+  assert.deepEqual(filters, { id: queryId, chat_id: uid, user_id: uid })
+  assert.equal(res.status, 200)
+  assert.match(res.headers.get('cache-control'), /no-store/)
+})
+
+test('Premium queue keeps indexing after a failed paper and refreshes the final list', async t => {
+  let zone, finish
+  const uploaded = []
+  const result = new Promise(resolve => { finish = resolve })
+  const Papers = load('components/workspace/Papers.tsx', {
+    '@/types': load('types/index.ts'), './Workspace.module.css': {}, './client': load('components/workspace/client.ts'),
+    'react-dropzone': { useDropzone(options) { zone = options; return { getRootProps: () => ({}), getInputProps: () => ({}) } } },
+    '@/lib/upload-paper': { uploadPaper: async (file, step, chat) => {
+      assert.equal(chat, queryId)
+      uploaded.push(file.name)
+      if (file.name === 'bad.pdf') throw new Error('Failed paper')
+      return { document: { id: 'second' } }
+    } },
+  }).default
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ documents: [{ id: 'second' }] }))
+  const props = { chatId: queryId, plan: 'premium', papers: [{ id: 'first', status: 'ready' }],
+    disabled: false, setBusy() {}, changed(papers, id) { finish({ papers, id }) } }
+  renderToStaticMarkup(React.createElement(Papers, props))
+  assert.equal(zone.maxFiles, 2)
+  assert.equal(zone.maxSize, 20 * 1048576)
+  zone.onDrop([{ name: 'bad.pdf' }, { name: 'good.pdf' }], [])
+  assert.deepEqual(await result, { papers: [{ id: 'second' }], id: 'second' })
+  assert.deepEqual(uploaded, ['bad.pdf', 'good.pdf'])
+  renderToStaticMarkup(React.createElement(Papers, { ...props, plan: 'free' }))
+  assert.equal(zone.disabled, true)
+  assert.equal(zone.maxSize, 5 * 1048576)
+})
+
 test('Workspace is opt-in and never accepts a client-supplied owner', async t => {
   const previous = process.env.WORKSPACE_ENABLED
   t.after(() => {

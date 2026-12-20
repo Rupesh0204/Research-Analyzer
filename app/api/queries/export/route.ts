@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 
   if (format === 'txt') {
     const lines = [
-      `RESEARCH REPORT`,
+      result.mode === 'custom' ? 'CUSTOM ANSWER' : 'RESEARCH REPORT',
       `${'='.repeat(60)}`,
       `Document: ${docTitle}`,
       `Query: ${query.query}`,
@@ -41,11 +41,7 @@ export async function GET(request: NextRequest) {
       `Model: ${query.model_used || 'N/A'}`,
       `Confidence: ${Math.round(result.confidence_score * 100)}%`,
       ``,
-      `TOPIC`,
-      `${'-'.repeat(40)}`,
-      result.topic,
-      ``,
-      result.mode === 'custom' ? 'ANSWER' : 'SUMMARY',
+      ...(result.mode === 'custom' ? ['ANSWER'] : ['TOPIC', '-'.repeat(40), result.topic, '', 'SUMMARY']),
       `${'-'.repeat(40)}`,
       result.summary,
     ]

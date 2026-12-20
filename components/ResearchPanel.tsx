@@ -1,4 +1,5 @@
 'use client'
+import CustomAnswer from '@/components/CustomAnswer'
 import DataInsightsView from '@/components/DataInsightsView'
 import RelatedPapers from '@/components/RelatedPapers'
 import FigureList from '@/components/FigureList'
@@ -54,23 +55,34 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
   const secLbl: React.CSSProperties = { fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#606068', marginBottom: 8 }
   const tagStyle: React.CSSProperties = { fontSize: 11, padding: '2px 8px', borderRadius: 99, fontFamily: 'monospace', background: '#1e1e22', border: '1px solid #2e2e34', color: '#9898a0' }
 
+  const toolbar = (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 6 }}>
+        {model && <span style={tagStyle}>{model.replace('gemini-1.5-', 'gemini-')}</span>}
+        {ms && <span style={tagStyle}>{(ms / 1000).toFixed(1)}s</span>}
+      </div>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button onClick={copy} style={{ fontSize: 12, padding: '5px 12px', border: '1px solid #2e2e34', borderRadius: 6, background: 'transparent', color: '#9898a0', cursor: 'pointer', fontFamily: 'inherit' }}>Copy</button>
+        {(['txt', 'json'] as const).map(f => (
+          <button key={f} onClick={() => { window.open(`/api/queries/export?id=${qId}&format=${f}`, '_blank'); toast.success(`.${f} downloading`) }}
+            style={{ fontSize: 12, padding: '5px 12px', border: '1px solid #2e2e34', borderRadius: 6, background: 'transparent', color: '#9898a0', cursor: 'pointer', fontFamily: 'inherit' }}>.{f.toUpperCase()}</button>
+        ))}
+      </div>
+    </div>
+  )
+
+  if (result.mode === 'custom') {
+    return (
+      <div style={{ display: 'grid', gap: 16 }}>
+        <CustomAnswer result={result} />
+        {toolbar}
+      </div>
+    )
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Meta + export */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {model && <span style={tagStyle}>{model.replace('gemini-1.5-', 'gemini-')}</span>}
-          {ms && <span style={tagStyle}>{(ms / 1000).toFixed(1)}s</span>}
-        </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          <button onClick={copy} style={{ fontSize: 12, padding: '5px 12px', border: '1px solid #2e2e34', borderRadius: 6, background: 'transparent', color: '#9898a0', cursor: 'pointer', fontFamily: 'inherit' }}>Copy</button>
-          {(['txt', 'json'] as const).map(f => (
-            <button key={f} onClick={() => { window.open(`/api/queries/export?id=${qId}&format=${f}`, '_blank'); toast.success(`.${f} downloading`) }}
-              style={{ fontSize: 12, padding: '5px 12px', border: '1px solid #2e2e34', borderRadius: 6, background: 'transparent', color: '#9898a0', cursor: 'pointer', fontFamily: 'inherit' }}>.{f.toUpperCase()}</button>
-          ))}
-        </div>
-      </div>
-
+      {toolbar}
       <ConfBar score={result.confidence_score} />
 
       <div>
@@ -79,7 +91,7 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
       </div>
 
       <div>
-        <div style={secLbl}>{result.mode === 'custom' ? 'Answer' : 'Summary'}</div>
+        <div style={secLbl}>Summary</div>
         <div style={{ ...box, fontSize: 13, lineHeight: 1.75, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{result.summary}</div>
       </div>
 

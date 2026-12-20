@@ -1,4 +1,5 @@
 'use client'
+import CustomAnswer from '@/components/CustomAnswer'
 import DataInsightsView from '@/components/DataInsightsView'
 import RelatedPapers from '@/components/RelatedPapers'
 import FigureList from '@/components/FigureList'
@@ -80,7 +81,7 @@ export default function HistoryView({ queries }: { queries: Query[] }) {
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-              {q.result?.confidence_score != null && (
+              {q.result?.mode !== 'custom' && q.result?.confidence_score != null && (
                 <span style={{ fontSize: 12, fontWeight: 700, fontFamily: 'monospace', color: q.result.confidence_score >= 0.8 ? '#22c55e' : q.result.confidence_score >= 0.6 ? '#f59e0b' : '#ef4444' }}>
                   {Math.round(q.result.confidence_score * 100)}%
                 </span>
@@ -99,7 +100,9 @@ export default function HistoryView({ queries }: { queries: Query[] }) {
 
           {expanded === q.id && (
             <div style={{ borderTop: '1px solid #2e2e34', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {q.result ? (
+              {q.result?.mode === 'custom' ? (
+                <CustomAnswer result={q.result} />
+              ) : q.result ? (
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                     <div>
@@ -117,7 +120,7 @@ export default function HistoryView({ queries }: { queries: Query[] }) {
                     </div>
                   </div>
                   <div>
-                    <div style={secLbl}>{q.result.mode === 'custom' ? 'Answer' : 'Summary'}</div>
+                    <div style={secLbl}>Summary</div>
                     <div style={{ background: '#1e1e22', border: '1px solid #2e2e34', borderRadius: 8, padding: '12px 14px', fontSize: 13, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{q.result.summary}</div>
                   </div>
                   {aimSections(q.result).map(section => (

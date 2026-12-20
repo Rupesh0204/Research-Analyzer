@@ -1,7 +1,7 @@
--- Apply once after reviewing the deployed profiles schema. No existing rows are changed.
+-- Reuse existing ResearchAI tables. Refresh functions without rewriting stored rows.
 begin;
 
-create table public.monthly_subscriptions (
+create table if not exists public.monthly_subscriptions (
   subscription_id text primary key check (btrim(subscription_id) <> ''),
   user_id uuid references public.profiles(id) on delete set null,
   plan_id text not null check (btrim(plan_id) <> ''),
@@ -12,7 +12,6 @@ create table public.monthly_subscriptions (
     ('created','authenticated','active','pending','halted','paused','cancelled','completed','expired')),
   cancel_at_cycle_end boolean not null default false,
   created_at timestamptz not null default now(),
-  checked_at timestamptz,
   first_paid_at timestamptz,
   paid_until timestamptz,
   free_credits integer check (free_credits >= 0),
@@ -22,13 +21,16 @@ create table public.monthly_subscriptions (
          (first_paid_at is not null and paid_until is not null and paid_until > first_paid_at))
 );
 
+-- Earlier checkout installations predate webhook reconciliation.
+alter table public.monthly_subscriptions add column if not exists checked_at timestamptz;
+
 -- Keep the slot until the final paid period has ended, even after cancellation.
-create unique index monthly_one_open_per_user on public.monthly_subscriptions(user_id)
+create unique index if not exists monthly_one_open_per_user on public.monthly_subscriptions(user_id)
   where closed_at is null;
-create index monthly_due on public.monthly_subscriptions(paid_until)
+create index if not exists monthly_due on public.monthly_subscriptions(paid_until)
   where closed_at is null and paid_until is not null;
 
-create table public.monthly_charges (
+create table if not exists public.monthly_charges (
   payment_id text primary key check (btrim(payment_id) <> ''),
   subscription_id text not null references public.monthly_subscriptions(subscription_id),
   period_start timestamptz not null,
@@ -36,12 +38,13 @@ create table public.monthly_charges (
   amount_paise integer not null check (amount_paise > 0),
   credits_before integer not null,
   credits_after integer not null,
-  recorded_at timestamptz not null default now(),
-  unique (subscription_id, period_start)
+  recorded_at timestamptz not null default now()
 );
+create unique index if not exists monthly_charges_subscription_id_period_start_key
+  on public.monthly_charges(subscription_id, period_start);
 
 -- The webhook handler should record an event only once its work succeeds.
-create table public.monthly_events (
+create table if not exists public.monthly_events (
   event_id text primary key check (btrim(event_id) <> ''),
   subscription_id text not null references public.monthly_subscriptions(subscription_id),
   event_type text not null,
@@ -59,7 +62,7 @@ grant select, insert on public.monthly_charges, public.monthly_events to service
 
 -- Server only. Pass the verified captured payment and provider billing dates.
 -- Never derive dates by adding 30 days or grant access for mandate approval alone.
-create function public.apply_monthly_charge(
+create or replace function public.apply_monthly_charge(
   p_subscription_id text, p_user_id uuid, p_plan_id text, p_payment_id text,
   p_amount_paise integer, p_currency text, p_period_start timestamptz, p_period_end timestamptz
 ) returns text language plpgsql security invoker set search_path = '' as $$
@@ -117,7 +120,7 @@ $$;
 
 -- Call after checking the current provider state for missed renewals. A stale
 -- expiry job must not undo a payment that committed while the job was waiting.
-create function public.expire_monthly_access(p_subscription_id text, p_expected_end timestamptz)
+create or replace function public.expire_monthly_access(p_subscription_id text, p_expected_end timestamptz)
 returns boolean language plpgsql security invoker set search_path = '' as $$
 declare
   sub public.monthly_subscriptions%rowtype;
@@ -144,7 +147,7 @@ $$;
 
 -- Record the event, charge and access change together. Retries after a failed
 -- transaction can safely process the same event again.
-create function public.sync_monthly_subscription(
+create or replace function public.sync_monthly_subscription(
   p_subscription_id text, p_status text, p_checked_at timestamptz,
   p_event jsonb, p_charge jsonb
 ) returns text language plpgsql security invoker set search_path = '' as $$

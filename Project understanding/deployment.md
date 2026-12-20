@@ -6,7 +6,7 @@ The files are prepared locally. Publishing code alone cannot create database tab
 
 - Back up the existing project and check the schema in a test copy. Keep the existing 768-dimensional embeddings, private documents bucket and user data.
 - Run `npm run release:sql` to rebuild [supabase/release.sql](../supabase/release.sql) if needed. It is generated locally and ignored by Git. The three source migrations are tracked.
-- In Supabase SQL Editor, run the generated release file once, as one transaction. It needs the existing profiles, research_queries and transactions tables. Do not rerun SUPABASE_SETUP.sql or run anything in test-documents on the live project. If you already applied an earlier billing migration, compare the schema first. This bundle assumes no monthly tables yet.
+- In Supabase SQL Editor, run the entire generated release file in one transaction. It needs the existing profiles, research_queries and transactions tables. It reuses matching billing and feedback tables, restores missing indexes by name, refreshes functions and reapplies permissions. For error 42P07, replace the old editor contents with the newly generated file. Do not rerun SUPABASE_SETUP.sql or run test files on the live project.
 - The release restricts profile edits and installs both payment functions. Apply it **before accepting orders with the new build**. Finish pending one-time payments before switching billing modes.
 
 ## 2. Configure the deployment

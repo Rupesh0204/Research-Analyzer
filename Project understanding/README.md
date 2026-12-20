@@ -145,7 +145,7 @@ These files are in `lib/ai/`.
 | supabase/monthly_billing.sql | sync_monthly_subscription saves events and plan changes together. apply_monthly_charge adds 50 credits once per paid period. expire_monthly_access checks the end date before returning an account to Free. |
 | supabase/profile_permissions.sql | Restricts direct profile edits to the display name. one_time_checkout_ready checks the payment function is installed before a user pays. confirm_one_time_order saves the payment and updates Premium together. |
 | supabase/feedback.sql | Stores suggestions and one editable rating per user and report. Only the server accesses these rows. |
-| scripts/release-sql.cjs | Combines the three new SQL files into one local release.sql file so the database update succeeds or rolls back together. |
+| scripts/release-sql.cjs | Combines three migrations into release.sql. Rerunning the current release reuses existing tables and indexes, refreshes functions and permissions, and keeps saved rows. |
 | test-documents/release.test.cjs | load runs modules with local substitutes. setup supplies fake accounts and provider data. webhook builds signed sample events for offline tests. |
 | .env.template | Lists the configuration names for a new deployment. Keep real values outside Git. |
 | test-documents/monthly-billing.sql | Creates fake accounts in an empty test database and checks renewals, rollover, duplicate payments, cancellation and expiry. Never run this test on Supabase. |

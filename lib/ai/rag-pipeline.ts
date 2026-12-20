@@ -4,13 +4,14 @@
 // Flow:
 // 1. generateEmbedding(query)        → 768-dim vector (Gemini)
 // 2. match_document_chunks()         → top-K similar chunks via pgvector
-// 3. buildContext(chunks)            → concatenated text
+// 3. sectionPassages()               → concatenated text
 // 4. generateResearchReport()        → structured JSON from LLM
 // ============================================================
 
 import { createAdminSupabase } from '@/lib/supabase/server'
 import { generateEmbedding, generateEmbeddingBatches } from './embeddings'
-import { generateResearchReport } from './llm'
+import { selectSections, sectionPassages } from './sections'
+import { classifySections, generateResearchReport } from './llm'
 import { chunkText } from './chunker'
 import { ResearchMode, ResearchResult, SimilarChunk } from '@/types'
 
@@ -34,51 +35,62 @@ export async function runRAGPipeline(
 ): Promise<RAGResult> {
   const supabase = createAdminSupabase()
 
-  // Step 1: Embed the user query
-  const queryEmbedding = await generateEmbedding(query)
-
-  // Step 2: Vector similarity search via pgvector
-  const { data: chunks, error } = await supabase.rpc('match_document_chunks', {
-    query_embedding: queryEmbedding,
-    match_user_id: userId,
-    match_document_id: documentId,
-    match_threshold: SIMILARITY_THRESHOLD,
-    match_count: TOP_K_CHUNKS,
-  })
-
-  if (error) {
-    throw new Error(`Vector search failed: ${error.message}`)
+  // Run the optional heading lookup alongside semantic search. Never let a
+  // missing backup or a failed classifier block the normal answer path.
+  async function targetedPassages(): Promise<string[]> {
+    if (mode !== 'custom') return []
+    try {
+      const sections = await selectSections(query, classifySections)
+      if (!sections.length) return []
+      const { data } = await supabase.from('documents')
+        .select('raw_text')
+        .eq('user_id', userId)
+        .eq('id', documentId)
+        .maybeSingle()
+      return data?.raw_text ? sectionPassages(data.raw_text, sections, query) : []
+    } catch {
+      return []
+    }
   }
 
-  if (!chunks || chunks.length === 0) {
-    // Fallback: if no vector match, grab first N chunks of the document
-    const { data: fallbackChunks, error: fallbackErr } = await supabase
-      .from('document_chunks')
-      .select('id, document_id, content')
+  async function semanticSearch() {
+    const queryEmbedding = await generateEmbedding(query)
+    return supabase.rpc('match_document_chunks', {
+      query_embedding: queryEmbedding,
+      match_user_id: userId,
+      match_document_id: documentId,
+      match_threshold: SIMILARITY_THRESHOLD,
+      match_count: TOP_K_CHUNKS,
+    })
+  }
+
+  const [{ data: chunks, error }, targeted] = await Promise.all([semanticSearch(), targetedPassages()])
+  if (error) throw new Error(`Vector search failed: ${error.message}`)
+
+  let contextChunks: string[] = (chunks || []).map((chunk: SimilarChunk) => chunk.content)
+  if (!contextChunks.length && !targeted.length) {
+    const { data: opening, error: openingError } = await supabase.from('document_chunks')
+      .select('content')
       .eq('user_id', userId)
       .eq('document_id', documentId)
       .order('chunk_index', { ascending: true })
       .limit(TOP_K_CHUNKS)
-
-    if (fallbackErr || !fallbackChunks || fallbackChunks.length === 0) {
-      throw new Error(
-        'No content found in this document. The document may not have been indexed correctly.'
-      )
+    if (openingError || !opening?.length) {
+      throw new Error('No content found in this document. The document may not have been indexed correctly.')
     }
-
-    const contextChunks = fallbackChunks.map((c: { content: string }) => c.content)
-    const { result, model } = await generateResearchReport(query, contextChunks, plan, mode)
-    return { result, model, chunksUsed: fallbackChunks.length }
+    contextChunks = opening.map(row => row.content)
   }
 
-  // Step 3: Build context from retrieved chunks (sorted by similarity desc)
-  const typedChunks = chunks as SimilarChunk[]
-  const contextChunks = typedChunks.map((c) => c.content)
+  if (targeted.length) {
+    // Reuse a matching indexed passage if it already contains the full section.
+    const priority = targeted.map(part => contextChunks.find(chunk => chunk.includes(part)) || part)
+    contextChunks = Array.from(new Set([...priority, ...contextChunks])).slice(0, TOP_K_CHUNKS)
+  }
 
   // A general similarity search can miss the study aim in the abstract.
   // Keep the strongest matches and reserve at most one slot for that passage.
   const aim = /\b(?:aims?|aimed|objectives?|purpose|research questions?|we (?:investigate|examine|evaluate|assess))\b/i
-  if (mode === 'insights' && !contextChunks.some(text => aim.test(text))) {
+  if (mode === 'insights' && chunks?.length && !contextChunks.some(text => aim.test(text))) {
     const { data: opening } = await supabase.from('document_chunks')
       .select('content')
       .eq('user_id', userId)

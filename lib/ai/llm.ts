@@ -99,13 +99,18 @@ Generate a comprehensive research report. Return ONLY this JSON structure (no ba
 // =============================================
 // GEMINI API CALL
 // =============================================
-async function callGemini(prompt: string, model: string): Promise<string> {
+export function classifySections(prompt: string) {
+  return callGemini(prompt, GEMINI_MODEL, true)
+}
+
+async function callGemini(prompt: string, model: string, classification = false): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) throw new Error('GEMINI_API_KEY not set')
 
   const send = (withThinking: boolean) =>
     fetch(`${GEMINI_API_URL}/${model}:generateContent`, {
       method: 'POST',
+      signal: classification ? AbortSignal.timeout(3000) : undefined,
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey, // key in header, so it never appears in error logs
@@ -115,7 +120,7 @@ async function callGemini(prompt: string, model: string): Promise<string> {
         generationConfig: {
           // Temperature left at default: recommended for Gemini 3 models
           topP: 0.9,
-          maxOutputTokens: 8192, // thinking tokens also count, so keep this roomy
+          maxOutputTokens: classification ? 512 : 8192, // thinking tokens also count, so keep this roomy
           responseMimeType: 'application/json', // Force JSON response
           ...(withThinking && GEMINI_THINKING_LEVEL
             ? { thinkingConfig: { thinkingLevel: GEMINI_THINKING_LEVEL } }
@@ -131,7 +136,7 @@ async function callGemini(prompt: string, model: string): Promise<string> {
   let response = await send(true)
 
   // If this model does not accept the thinking setting, try again without it
-  if (response.status === 400 && GEMINI_THINKING_LEVEL) {
+  if (!classification && response.status === 400 && GEMINI_THINKING_LEVEL) {
     console.warn(`Gemini ${model} rejected thinking level, retrying without it`)
     response = await send(false)
   }

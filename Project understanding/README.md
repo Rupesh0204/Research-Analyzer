@@ -3,7 +3,7 @@
 Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choose how to explore it.
 
 - **Generate Insights** creates an overview with a summary, main purpose, specific objectives, findings and possible interpretations. The app checks that each purpose and objective appears in the selected passages. If it cannot find a statement, it says so. Open **What will I get?** above the button to preview the sections for free.
-- **Custom Prompt** answers a specific question. Enter at least 10 characters and select **Ask Question**.
+- **Custom Prompt** answers a specific question. Enter at least 10 characters and select **Ask Question**. A short Gemini request identifies up to three relevant sections, such as Methods and Results. This uses the existing AI quota and costs no extra app credit. If the request fails, the app checks keywords and still runs the usual search.
 
 **Data insights** appears only when the saved text contains recognizable measurements or comparable table rows. It shows up to five original excerpts and three table comparisons. Open **View source rows** to check the figures. The app compares values in the same column with matching units. It makes no extra AI request and spends no extra credit.
 
@@ -78,7 +78,7 @@ These files are in `lib/ai/`.
 1. **document-processor.ts** - validateFileSize checks the plan limit. extractTextFromFile chooses the reader. extractFromPDF reads all pages. renderPage separates words using their positions. cleanText removes stray characters and keeps line breaks. Image-only scans still need OCR.
 2. **chunker.ts** - chunkText keeps short headings and table rows in overlapping passages. chunkEnd looks for a natural break within 2,400 characters. safeOffset avoids splitting Unicode characters. estimateTokens estimates passage length.
 3. **embeddings.ts** - buildRequest prepares text for Gemini. postToGemini sends it and sleep pauses between retries. checkVector checks the 768 numbers and normalize scales them. generateEmbeddingBatches sends up to 20 passages at a time and generateEmbedding processes a question. These numbers let search match meaning.
-4. **rag-pipeline.ts** - indexDocument saves each batch before processing the next to reduce memory use. It clears partial work if a batch fails. runRAGPipeline finds relevant text and asks for a report. For insights, it checks the opening passages if search misses aim keywords. If nothing matches, it tries the opening pieces, which can miss later details.
+4. **rag-pipeline.ts** - indexDocument saves each batch before processing the next to reduce memory use. It clears partial work if a batch fails. runRAGPipeline finds relevant text and asks for a report. For Custom Prompt, targetedPassages reads your selected document while semanticSearch looks for related passages. For insights, it checks the opening passages if search misses aim keywords. If nothing matches, it tries the opening pieces, which can miss later details.
 5. **llm.ts** - buildResearchPrompt combines the question and excerpts for a full report or a focused answer. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. verifiedQuote checks the wording against the paper. generateResearchReport tries backup models and checks the returned report before displaying it.
 
 6. **references.ts** - headingText cleans section labels and isReferenceHeading recognizes common English bibliography headings. extractReferences copies the original lines until the next recognized section. Unusual layouts can cause missing or extra lines. paperEvidence in the generation route tries the original file if the saved text is missing or looks cut off.
@@ -88,6 +88,8 @@ These files are in `lib/ai/`.
 8. **figures.ts** - captionLine cleans Markdown formatting. extractFigures looks for numbered Figure or Fig. labels, joins wrapped caption lines and skips repeated labels and common mentions. Unusual formats can lead to missing or shortened captions.
 
 9. **related-papers.ts** - words selects short topic terms. lookup requests paper titles, years and IDs with a timeout. findRelatedPapers filters duplicates, checks title overlap and uses the paper opening locally to reduce self-matches.
+
+10. **sections.ts** - selectSections checks the section names returned by classifySections in llm.ts. sectionNames recognizes common English headings. sectionPassages uses consider to pick a passage per requested section, giving preference to passages that contain question terms. Unusual headings or missing text can limit these matches. The regular search still contributes passages, up to five in total.
 
 ## Accounts, data and setup
 

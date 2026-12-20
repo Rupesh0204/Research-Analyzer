@@ -75,13 +75,30 @@ export async function runRAGPipeline(
   const typedChunks = chunks as SimilarChunk[]
   const contextChunks = typedChunks.map((c) => c.content)
 
+  // A general similarity search can miss the study aim in the abstract.
+  // Keep the strongest matches and reserve at most one slot for that passage.
+  const aim = /\b(?:aims?|aimed|objectives?|purpose|research questions?|we (?:investigate|examine|evaluate|assess))\b/i
+  if (mode === 'insights' && !contextChunks.some(text => aim.test(text))) {
+    const { data: opening } = await supabase.from('document_chunks')
+      .select('content')
+      .eq('user_id', userId)
+      .eq('document_id', documentId)
+      .order('chunk_index', { ascending: true })
+      .limit(3)
+    const passage = opening?.find(row => aim.test(row.content))
+    if (passage) {
+      if (contextChunks.length >= TOP_K_CHUNKS) contextChunks.pop()
+      contextChunks.unshift(passage.content)
+    }
+  }
+
   // Step 4: Generate structured research report
   const { result, model } = await generateResearchReport(query, contextChunks, plan, mode)
 
   return {
     result,
     model,
-    chunksUsed: typedChunks.length,
+    chunksUsed: contextChunks.length,
   }
 }
 

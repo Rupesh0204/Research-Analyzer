@@ -1,4 +1,5 @@
 'use client'
+import { aimSections } from '@/lib/aim-sections'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import type { GenerateRequest, GenerateResponse, ResearchMode, ResearchResult } from '@/types'
@@ -24,7 +25,14 @@ function ConfBar({ score }: { score: number }) {
 
 function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: string; ms?: number; model?: string }) {
   async function copy() {
-    const t = result.mode === 'custom' ? result.summary : [`Topic: ${result.topic}`, '', `Summary:\n${result.summary}`, '', `Key Points:\n${result.key_points.map((p, i) => `${i + 1}. ${p}`).join('\n')}`, '', `Insights:\n${result.insights.map(i => `• ${i}`).join('\n')}`, '', `Confidence: ${Math.round(result.confidence_score * 100)}%`].join('\n')
+    const t = result.mode === 'custom' ? result.summary : [
+      `Topic: ${result.topic}`,
+      `Summary:\n${result.summary}`,
+      ...aimSections(result).map(section => section.title + '\n' + section.text),
+      `Key Points:\n${result.key_points.map((p, i) => `${i + 1}. ${p}`).join('\n')}`,
+      `Insights:\n${result.insights.map(i => `\u2022 ${i}`).join('\n')}`,
+      `Confidence: ${Math.round(result.confidence_score * 100)}%`,
+    ].join('\n\n')
     await navigator.clipboard.writeText(t)
     toast.success('Copied!')
   }
@@ -61,6 +69,15 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
         <div style={secLbl}>{result.mode === 'custom' ? 'Answer' : 'Summary'}</div>
         <div style={{ ...box, fontSize: 13, lineHeight: 1.75, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{result.summary}</div>
       </div>
+
+      {aimSections(result).map(section => (
+        <div key={section.title}>
+          <div style={secLbl}>{section.title}</div>
+          <div style={{ fontSize: 13, lineHeight: 1.75, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            {section.text}
+          </div>
+        </div>
+      ))}
 
       {result.key_points?.length > 0 && (
         <div>
@@ -181,6 +198,7 @@ export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Pro
             </summary>
             <ul style={{ paddingLeft: 20, margin: '8px 0' }}>
               <li><strong>Summary</strong> explains what the research is about.</li>
+              <li><strong>Purpose and objectives</strong> quote what the authors set out to do when the selected passages state it.</li>
               <li><strong>Key findings</strong> highlight the results the authors report.</li>
               <li><strong>Insights</strong> suggest what those findings could mean.</li>
               <li><strong>Citations</strong> point to supporting text when available.</li>

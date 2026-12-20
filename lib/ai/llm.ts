@@ -45,6 +45,14 @@ ${context}
 QUESTION: ${query}`
   }
 
+  const aimFields = mode === 'insights' ? `
+  "purpose": "One verbatim sentence stating the main purpose of this study, or null if absent",
+  "objectives": ["Exact phrase or sentence for each distinct specific objective stated by the authors"],` : ''
+  const aimRules = mode === 'insights' ? `
+6. Copy the purpose and objectives directly from the provided excerpts in their original language.
+Use JSON null for missing purpose and [] for missing objectives. Do not invent, paraphrase or repeat aims.
+Exclude findings, future work, and goals of other studies mentioned in the paper.` : ''
+
   return `You are an expert research analyst AI. Your job is to analyze the provided document context and generate a structured research report.
 
 CRITICAL RULES:
@@ -52,7 +60,7 @@ CRITICAL RULES:
 2. Do NOT hallucinate or add information not in the context
 3. If the context doesn't contain enough information, say so in the summary
 4. Always cite specific parts of the context
-5. Return ONLY valid JSON — no markdown, no extra text
+5. Return ONLY valid JSON — no markdown, no extra text${aimRules}
 
 CONTEXT FROM DOCUMENTS:
 ---
@@ -64,7 +72,7 @@ RESEARCH QUERY: ${query}
 Generate a comprehensive research report. Return ONLY this JSON structure (no backticks, no markdown):
 {
   "topic": "Main topic of the research query in 5-10 words",
-  "summary": "A comprehensive 3-5 sentence summary directly answering the query based on context",
+  "summary": "A comprehensive 3-5 sentence summary directly answering the query based on context",${aimFields}
   "key_points": [
     "Specific key point 1 from the context",
     "Specific key point 2 from the context",
@@ -308,8 +316,19 @@ export async function generateResearchReport(
       key_points: [],
       insights: [],
     }
-  } else if (mode) {
+  } else if (mode === 'insights') {
     result.mode = mode
+    // Verify against individual passages so a quote cannot span unrelated matches.
+    const passages = contextChunks.map(text => text.replace(/\s+/g, ' ').trim())
+    const verifiedQuote = (value: unknown): string | null => {
+      if (typeof value !== 'string') return null
+      const quote = value.replace(/\s+/g, ' ').trim()
+      return quote && passages.some(text => text.includes(quote)) ? quote : null
+    }
+    result.purpose = verifiedQuote(result.purpose)
+    const objectives = Array.isArray(result.objectives) ? result.objectives : []
+    result.objectives = Array.from(new Set(objectives.map(verifiedQuote)
+      .filter((quote): quote is string => !!quote && quote !== result.purpose)))
   }
 
   return { result, model: modelUsed }

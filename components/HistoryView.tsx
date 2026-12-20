@@ -1,4 +1,5 @@
 'use client'
+import { aimSections } from '@/lib/aim-sections'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 
@@ -115,6 +116,14 @@ export default function HistoryView({ queries }: { queries: Query[] }) {
                     <div style={secLbl}>{q.result.mode === 'custom' ? 'Answer' : 'Summary'}</div>
                     <div style={{ background: '#1e1e22', border: '1px solid #2e2e34', borderRadius: 8, padding: '12px 14px', fontSize: 13, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{q.result.summary}</div>
                   </div>
+                  {aimSections(q.result).map(section => (
+                    <div key={section.title}>
+                      <div style={secLbl}>{section.title}</div>
+                      <div style={{ fontSize: 13, lineHeight: 1.75, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                        {section.text}
+                      </div>
+                    </div>
+                  ))}
                   {q.result.key_points?.length > 0 && (
                     <div>
                       <div style={secLbl}>Key Points</div>

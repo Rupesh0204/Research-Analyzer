@@ -1,4 +1,5 @@
 // GET /api/queries/export?id=<query_id>&format=json|txt
+import { aimSections } from '@/lib/aim-sections'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase } from '@/lib/supabase/server'
 
@@ -44,6 +45,10 @@ export async function GET(request: NextRequest) {
       `${'-'.repeat(40)}`,
       result.summary,
     ]
+
+    for (const section of aimSections(result)) {
+      lines.push('', section.title.toUpperCase(), '-'.repeat(40), section.text)
+    }
 
     if (result.key_points?.length) {
       lines.push('', 'KEY POINTS', '-'.repeat(40),

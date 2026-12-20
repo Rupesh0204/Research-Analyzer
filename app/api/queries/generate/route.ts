@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
 
-const insightsQuery = 'Summarize the research purpose, main findings, supporting evidence and limitations of this document.'
+const insightsQuery = 'Summarize the research purpose, specific objectives, main findings, supporting evidence and limitations of this document.'
 
 type Balance = { credits: number; total_queries: number }
 

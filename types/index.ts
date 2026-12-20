@@ -82,6 +82,8 @@ export interface ResearchResult {
   mode?: ResearchMode
   topic: string
   summary: string
+  purpose?: string | null
+  objectives?: string[]
   key_points: string[]
   insights: string[]
   citations: Citation[]

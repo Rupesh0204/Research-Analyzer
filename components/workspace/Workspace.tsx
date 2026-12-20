@@ -8,6 +8,7 @@ import type { UserPlan } from '@/types'
 import { PLAN_LIMITS } from '@/types'
 import { loadList, newChatTitle, requestJson, visibleChats } from './client'
 import ChatRoom from './ChatRoom'
+import ChatSearch from './ChatSearch'
 import s from './Workspace.module.css'
 
 type Editor = { kind: 'projects' | 'chats'; item?: Project | Chat }
@@ -160,6 +161,7 @@ export default function Workspace({ plan, initialCredits }: { plan: UserPlan; in
         {loading ? <p className={s.center}>Opening workspace…</p> : current ? <>
           <header className={s.heading}>
             <div><small>{projectName || 'Unfiled'}</small><h1>{current.title}</h1></div>
+              <ChatSearch key={current.id} chatId={current.id} disabled={blocked} />
             <button disabled={blocked} onClick={() => change({ kind: 'chats', item: current }, { pinned: !current.pinned })}>
               {current.pinned ? '★ Unpin' : '☆ Pin'}
             </button>

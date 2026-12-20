@@ -28,9 +28,21 @@ async function workspace(request: NextRequest, { params: { resource } }: Context
     if (resource === 'messages') {
       const chatId = params.get('chat_id')
       if (!isWorkspaceId(chatId)) return fail('Chat ID required.', 400)
-      const { data, error } = await client.from('research_queries')
+      if (id !== null && !isWorkspaceId(id)) return fail('Invalid message ID.', 400)
+      if (params.get('view') === 'search') {
+        // Only send searchable text. Large reference lists and figures stay on the server.
+        const { data, error } = await client.from('research_queries')
+          .select('id,created_at,query,result->>mode,result->>topic,result->>summary,result->papers,result->key_points,result->>methodology,result->>limitations')
+          .eq('user_id', user.id).eq('chat_id', chatId).eq('status', 'completed')
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + limit)
+        if (error) return fail('Could not search messages.', 503)
+        return NextResponse.json({ entries: data.slice(0, limit), hasMore: data.length > limit })
+      }
+      const turns = client.from('research_queries')
         .select('id,document_id,created_at,query,result,status,error_message,model_used,processing_time_ms')
         .eq('user_id', user.id).eq('chat_id', chatId)
+      if (id !== null) turns.eq('id', id)
+      const { data, error } = await turns
         .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + limit)
       if (error) return fail('Could not load messages.', 503)
       return NextResponse.json({ messages: chatMessages(data.slice(0, limit).reverse()), hasMore: data.length > limit })

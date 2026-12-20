@@ -299,6 +299,73 @@ test('Workspace is opt-in and never accepts a client-supplied owner', async t =>
   assert.equal((await route.POST(request, { params: { resource: 'messages' } })).status, 405)
 })
 
+test('Find searches literal text, paper names and saved report sections by answer type', () => {
+  const { searchMatches } = load('components/workspace/search.ts')
+  const rows = [
+    { id: '1', mode: 'insights', topic: 'Transit', papers: [{ title: 'Bus.pdf' }],
+      summary: 'Delays fell', key_points: ['15% lower'], methodology: 'Survey', limitations: 'Only daytime' },
+    { id: '2', mode: 'custom', query: 'Why delays?', summary: 'x'.repeat(250) + 'Rain [1]' },
+  ]
+  for (const term of ['bus.PDF', ' 15% ', 'survey', 'DAYTIME', 'transit']) {
+    assert.deepEqual(searchMatches(rows, term, '').map(row => row.id), ['1'])
+  }
+  assert.equal(searchMatches(rows, 'delays', 'custom')[0].id, '2')
+  assert.equal(searchMatches(rows, 'why', 'insights').length, 0)
+  assert.match(searchMatches(rows, '[1]', '')[0].snippet, /^….*Rain/)
+  assert.equal(searchMatches(rows, '', '').length, 2)
+})
+
+test('Find includes older pages, deduplicates overlapping IDs and stops when closed', async t => {
+  const { loadSearchEntries } = load('components/workspace/search.ts')
+  const offsets = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    const offset = new URL(url, 'https://app.test').searchParams.get('offset')
+    offsets.push(offset)
+    return Response.json({ entries: offset === '0' ? [{ id: 'a' }] : [{ id: 'a' }, { id: 'b' }], hasMore: offset === '0' })
+  })
+  const controller = new AbortController()
+  let latest
+  await loadSearchEntries(queryId, controller.signal, rows => { latest = rows })
+  assert.deepEqual(latest.map(row => row.id), ['a', 'b'])
+  await loadSearchEntries(queryId, controller.signal, () => controller.abort())
+  assert.deepEqual(offsets, ['0', '50', '0'])
+})
+
+test('Find and opening one result both restrict reads to the current owner and chat', async () => {
+  const { deps, db } = setup()
+  const filters = []
+  db.from = table => {
+    assert.equal(table, 'research_queries')
+    const fields = {}
+    filters.push(fields)
+    return {
+      select() { return this },
+      eq(key, value) { fields[key] = value; return this },
+      order() { return this },
+      range(start, end) {
+        assert.deepEqual([start, end], [0, 1])
+        return { data: [{ id: queryId, query: 'Why?' }, { id: 'older' }] }
+      },
+    }
+  }
+  const { GET } = load('app/api/workspace/[resource]/route.ts', { ...deps,
+    '@/lib/workspace': { ...load('lib/workspace.ts'), workspaceEnabled: () => true } })
+  const chat = '99999999-9999-4999-8999-999999999999'
+  const get = params => GET({ method: 'GET',
+    nextUrl: new URL('https://app.test/api/workspace/messages?limit=1&chat_id=' + chat + '&' + params) },
+    { params: { resource: 'messages' } })
+  assert.equal((await get('id=bad')).status, 400)
+  const page = await (await get('view=search')).json()
+  assert.equal(page.entries.length, 1)
+  assert.equal(page.hasMore, true)
+  const detail = await (await get('id=' + queryId)).json()
+  assert.equal(detail.messages[1].query_id, queryId)
+  assert.deepEqual(filters, [
+    { user_id: uid, chat_id: chat, status: 'completed' },
+    { user_id: uid, chat_id: chat, id: queryId },
+  ])
+})
+
 test('Chat timeline keeps the original result and query ID, including failed questions', () => {
   const { chatMessages } = load('lib/workspace.ts')
   const result = { summary: 'Survey', citations: [{ text: '45 institutions' }] }

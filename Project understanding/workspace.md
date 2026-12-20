@@ -79,3 +79,18 @@ Choose **Generate Insights** with two or three ready papers, then open **Compare
 | components/PaperComparison.tsx | PaperComparison displays the table and clickable citations. copyComparison copies the comparison and shows whether copying succeeded. |
 | components/ResultView.module.css | Keeps paper names and row labels visible while scrolling through a wide table. |
 | test-documents/release.test.cjs | comparisonFixture builds example reports. Tests check missing fields, quote numbering, headers and older report formats. |
+
+## Phase 5 search within a chat
+
+Open a chat and choose **Find** beside the title. Search for words in saved questions, summaries, topics, paper titles, findings, methods or limitations. Choose **Insights** or **Questions** to narrow the results. Open a match to see the saved answer and its sources. Choose **Results** to return to the list or **Close** to resume your draft.
+
+Both plans can search completed answers for free. The sidebar still searches chat titles. Find searches the current conversation, including older messages. It does not search the original PDF text.
+
+| File | What it does and why |
+|---|---|
+| components/workspace/Workspace.tsx | Places Find in the chat header. Switching chats resets the search. |
+| components/workspace/ChatSearch.tsx | ChatSearch opens the dialog. SearchDialog keeps the filters and shows more matches on request. read opens one saved answer without changing the conversation. |
+| components/workspace/search.ts | loadSearchEntries loads 50 records at a time, removes duplicate IDs and stops on close. searchMatches filters the text in the browser and shows a short excerpt. |
+| app/api/workspace/[resource]/route.ts | Returns searchable fields or a single full answer. Both requests check the signed-in user and chat. Search words stay in the browser. |
+| components/workspace/Workspace.module.css | Keeps the close button visible while scrolling and lets search controls wrap on small screens. |
+| test-documents/release.test.cjs | Checks search terms, filters, older pages, duplicate entries, cancellation and user and chat restrictions. |

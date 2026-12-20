@@ -1,4 +1,5 @@
 // GET /api/queries/export?id=<query_id>&format=json|txt
+import { dataInsightLines } from '@/lib/data-insight-lines'
 import { referenceText } from '@/lib/reference-text'
 import { aimSections } from '@/lib/aim-sections'
 import { NextRequest, NextResponse } from 'next/server'
@@ -67,6 +68,9 @@ export async function GET(request: NextRequest) {
         lines.push(`    "${c.text}"`)
       })
     }
+
+    const dataLines = dataInsightLines(result)
+    if (dataLines.length) lines.push('', ...dataLines)
 
     const references = referenceText(result)
     if (references) lines.push('', 'REFERENCES FROM THE PAPER', '-'.repeat(40), references)

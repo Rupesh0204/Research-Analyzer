@@ -5,6 +5,8 @@ Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choos
 - **Generate Insights** creates an overview with a summary, main purpose, specific objectives, findings and possible interpretations. The app checks that each purpose and objective appears in the selected passages. If it cannot find a statement, it says so. Open **What will I get?** above the button to preview the sections for free.
 - **Custom Prompt** answers a specific question. Enter at least 10 characters and select **Ask Question**.
 
+**Data insights** appears only when the saved text contains recognizable measurements or comparable table rows. It shows up to five original excerpts and three table comparisons. Open **View source rows** to check the figures. The app compares values in the same column with matching units. It makes no extra AI request and spends no extra credit.
+
 Generate Insights also copies the paper's reference list from the saved text. Open **References from the paper** to see it. These are the sources the authors listed. The separate Citations section supports the AI answer.
 
 Both AI answers use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
@@ -75,7 +77,9 @@ These files are in `lib/ai/`.
 4. **rag-pipeline.ts** - indexDocument saves each batch before processing the next to reduce memory use. It clears partial work if a batch fails. runRAGPipeline finds relevant text and asks for a report. For insights, it checks the opening passages if search misses aim keywords. If nothing matches, it tries the opening pieces, which can miss later details.
 5. **llm.ts** - buildResearchPrompt combines the question and excerpts for a full report or a focused answer. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. verifiedQuote checks the wording against the paper. generateResearchReport tries backup models and checks the returned report before displaying it.
 
-6. **references.ts** - headingText recognizes common English bibliography headings. extractReferences copies the original lines until the next recognized section. Unusual layouts can cause missing or extra lines. paperReferences in the generation route tries the original file if the saved text is missing or looks cut off.
+6. **references.ts** - headingText cleans section labels and isReferenceHeading recognizes common English bibliography headings. extractReferences copies the original lines until the next recognized section. Unusual layouts can cause missing or extra lines. paperEvidence in the generation route tries the original file if the saved text is missing or looks cut off.
+
+7. **data-insights.ts** - extractDataInsights scans text before the reference list. collectMeasurements selects sentences containing quantities. cells separates columns and readTable compares the smallest and largest values with their row labels. It can miss scanned tables, unusual units or layouts that lose their columns during PDF extraction.
 
 ## Accounts, data and setup
 
@@ -86,6 +90,7 @@ These files are in `lib/ai/`.
 | lib/supabase/server.ts | createServerSupabase reads login cookies. getAll and setAll read and refresh them. getOrCreateProfile restores a missing profile. createAdminSupabase handles privileged server work. |
 | supabase/SUPABASE_SETUP.sql | For a fresh database only. Defines tables, access rules and private file storage. handle_new_user creates profiles, handle_updated_at records edits and match_document_chunks finds similar text. HNSW speeds up search. |
 | types/index.ts | Defines the data shapes, plan limits, credit cost and price settings used by the app. |
+| components/DataInsightsView.tsx, lib/data-insight-lines.ts | DataInsightsView displays measurements and source rows in reports and History. dataInsightLines formats the same information for Copy and TXT. JSON keeps the structured data. |
 | components/PaperReferences.tsx, lib/reference-text.ts | PaperReferences shows the expandable list in reports and History. referenceText supplies the same text for Copy and TXT downloads, including a warning if the original was unavailable. JSON preserves the saved fields. |
 | lib/aim-sections.ts | aimSections formats the purpose and objectives for the report, History, Copy and TXT export. Older reports keep their original layout. |
 | lib/utils.ts, lib/styles.ts | Optional helpers. cn combines styles, formatDate and formatFileSize make values readable, truncate shortens text, getConfidenceLabel and getConfidenceBarColor explain scores. C stores colors. Current screens mostly style themselves. |

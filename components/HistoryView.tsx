@@ -1,4 +1,5 @@
 'use client'
+import DataInsightsView from '@/components/DataInsightsView'
 import PaperReferences from '@/components/PaperReferences'
 import { aimSections } from '@/lib/aim-sections'
 import { useState } from 'react'
@@ -143,6 +144,7 @@ export default function HistoryView({ queries }: { queries: Query[] }) {
                       ))}
                     </div>
                   )}
+                  <DataInsightsView result={q.result} />
                   <PaperReferences result={q.result} />
                 </>
               ) : (

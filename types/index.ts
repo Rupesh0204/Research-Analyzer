@@ -78,7 +78,13 @@ export interface Transaction {
 
 export type ResearchMode = 'insights' | 'custom'
 
+export interface DataInsights {
+  measurements: string[]
+  tables: { comparisons: string[]; source: string }[]
+}
+
 export interface ResearchResult {
+  data_insights?: DataInsights
   mode?: ResearchMode
   topic: string
   summary: string

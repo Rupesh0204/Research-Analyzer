@@ -1,5 +1,7 @@
 'use client'
+import DataInsightsView from '@/components/DataInsightsView'
 import PaperReferences from '@/components/PaperReferences'
+import { dataInsightLines } from '@/lib/data-insight-lines'
 import { referenceText } from '@/lib/reference-text'
 import { aimSections } from '@/lib/aim-sections'
 import { useRouter } from 'next/navigation'
@@ -34,6 +36,7 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
       ...aimSections(result).map(section => section.title + '\n' + section.text),
       `Key Points:\n${result.key_points.map((p, i) => `${i + 1}. ${p}`).join('\n')}`,
       `Insights:\n${result.insights.map(i => `\u2022 ${i}`).join('\n')}`,
+      ...dataInsightLines(result),
       ...(references ? ['References from the paper\n' + references] : []),
       `Confidence: ${Math.round(result.confidence_score * 100)}%`,
     ].join('\n\n')
@@ -121,6 +124,7 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
         </div>
       )}
 
+      <DataInsightsView result={result} />
       <PaperReferences result={result} />
 
       {result.limitations && (
@@ -207,6 +211,7 @@ export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Pro
               <li><strong>Purpose and objectives</strong> quote what the authors set out to do when the selected passages state it.</li>
               <li><strong>Key findings</strong> highlight the results the authors report.</li>
               <li><strong>Insights</strong> suggest what those findings could mean.</li>
+              <li><strong>Data insights</strong> highlight reported measurements and compare readable table columns when available.</li>
               <li><strong>References</strong> show the bibliography copied from the paper when available.</li>
               <li><strong>Citations</strong> point to supporting text when available.</li>
             </ul>

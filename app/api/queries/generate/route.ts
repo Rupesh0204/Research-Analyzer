@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
 import { extractTextFromFile } from '@/lib/ai/document-processor'
+import { extractDataInsights } from '@/lib/ai/data-insights'
 import { extractReferences } from '@/lib/ai/references'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
 
@@ -40,7 +41,7 @@ async function changeCredit(
 
 // Older uploads may have stored only a prefix. Use the signed-in user's
 // storage client for recovery and keep the report usable if recovery fails.
-async function paperReferences(
+async function paperEvidence(
   supabase: ReturnType<typeof createServerSupabase>,
   userId: string,
   document: { status: string; raw_text?: string; file_type?: string; storage_path?: string }
@@ -62,7 +63,11 @@ async function paperReferences(
       // The saved text may still contain part of the bibliography.
     }
   }
-  return { references: extractReferences(text), references_incomplete: incomplete }
+  return {
+    references: extractReferences(text),
+    references_incomplete: incomplete,
+    data_insights: extractDataInsights(text),
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -166,9 +171,9 @@ export async function POST(request: NextRequest) {
         mode
       )
 
-      // Only document text can supply bibliography entries, never the model.
+      // Derive measurements, table comparisons and references from the source text.
       if (mode === 'insights') {
-        Object.assign(result, await paperReferences(supabase, user.id, document))
+        Object.assign(result, await paperEvidence(supabase, user.id, document))
       }
 
       const processingTime = Date.now() - startTime

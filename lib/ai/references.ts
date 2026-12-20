@@ -10,17 +10,21 @@ function headingText(line: string) {
     .replace(/^(?:\d+(?:\.\d+)*|[ivxlcdm]+)[.)]?\s+/i, '')
 }
 
+export function isReferenceHeading(line: string): boolean {
+  return heading.test(headingText(line))
+}
+
 export function extractReferences(text: string): string {
   let section: string[] | undefined
   let foundEntry = false
   for (const line of text.split(/\r?\n/)) {
-    const title = headingText(line)
-    if (heading.test(title)) {
+    if (isReferenceHeading(line)) {
       // Discard a contents page match, but keep entries across repeated PDF headers.
       if (!foundEntry) section = []
       continue
     }
     if (!section) continue
+    const title = headingText(line)
     if (/^#{1,6}\s/.test(line.trim()) || bodyHeading.test(title) ||
         (title.length < 100 && endHeading.test(title) && !citation.test(title))) {
       if (foundEntry) break

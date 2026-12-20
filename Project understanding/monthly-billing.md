@@ -1,6 +1,14 @@
 # Monthly Premium preparation
 
-Monthly billing is prepared locally and still inactive. The existing checkout has not changed.
+Monthly checkout is implemented locally and disabled by default. The existing one-time checkout remains available while monthly mode is off.
+
+## Test settings for the final setup phase
+
+Use the existing Razorpay test key ID and server secret. After applying the migration in the test environment, set RAZORPAY_MONTHLY_PLAN_ID to a monthly INR plan ID and RAZORPAY_MONTHLY_CYCLES to the agreed number of payments, at least two. Set RAZORPAY_MONTHLY_ENABLED to true only when ready to test. The ignored local .env.example has placeholders. Never commit credentials.
+
+Monthly mode disables the one-time checkout routes. Finish pending orders before switching. The Upgrade page reads the price from Razorpay. An incomplete configuration blocks checkout. Live subscription keys are intentionally disabled while webhook and cancellation work is pending.
+
+If a paid invoice takes time to appear, keep the page open and use **Check payment**. The retry information lives in this tab. Closing it before confirmation will need webhook reconciliation. A failed reservation can take two minutes to clear. Unused new checkout links are configured to expire after one day.
 
 ## Local database work
 
@@ -16,15 +24,15 @@ For a disposable empty PostgreSQL database only, run `psql -X -v ON_ERROR_STOP=1
 
 ## What needs to change
 
-- **Price** — UpgradeView shows ₹1 and a test banner. The server uses NEXT_PUBLIC_PREMIUM_PRICE_PAISE, defaulting to 100 paise. Show the actual monthly plan price and billing mode before consent.
+- **Price** — One-time checkout reads NEXT_PUBLIC_PREMIUM_PRICE_PAISE, defaulting to 100 paise. Monthly checkout checks the displayed price and cycle count again before opening Razorpay.
 - **Credits** — The old order records 40 credits added, but verification sets the balance to 50 regardless of prior usage. Use the new monthly credit function when subscription checkout is connected.
-- **Payment confirmation** — Checkout and the webhook write separately. A successful webhook can make checkout report an error. Neither path confirms all database writes succeeded. Save the payment and update access together, once per paid cycle. Repeated confirmations should return the same result.
+- **Payment confirmation** — Monthly checkout checks the [subscription invoice](https://razorpay.com/docs/api/payments/subscriptions/fetch-invoices/) and calls apply_monthly_charge. The existing webhook still handles one-time orders only. Future renewal events must use the same monthly function to avoid adding credits twice.
 - **Account deletion** — Deleting a profile removes local transactions. Confirm autopay has stopped before deleting the link to Razorpay.
 
 ## Implementation order
 
 1. The separate SQL migration is ready for review. Check the live schema and permissions in the final setup phase. Keep existing orders and Premium accounts intact.
-2. Create a [monthly subscription](https://razorpay.com/docs/api/payments/subscriptions/create-subscription/) on the server. Save its owner, plan ID, subscription ID, status and dates. Reuse a pending checkout to avoid duplicate subscriptions.
+2. The server creates a [monthly subscription](https://razorpay.com/docs/api/payments/subscriptions/create-subscription/) and saves its owner, plan ID and subscription ID. Reopening checkout reuses a pending subscription. The webhook will sync provider status.
 3. Use [subscription checkout](https://razorpay.com/docs/payments/subscriptions/integration-guide/) and verify the returned payment against the saved subscription and signed-in owner. Confirm the correct plan, amount, currency and successful charge before granting access. Authorisation alone can be for a smaller amount.
 4. Use a separate RAZORPAY_WEBHOOK_SECRET for [webhook validation](https://razorpay.com/docs/webhooks/validate-test/). Handle repeated and delayed [subscription events](https://razorpay.com/docs/webhooks/subscriptions/) without resetting spent credits. A failed renewal grants no new period. Keep access until the paid end date and reconcile missed events before downgrading.
 5. Add [end-of-cycle cancellation](https://razorpay.com/docs/api/payments/subscriptions/cancel-subscription/). Show the paid-through date, stop renewal and keep Premium through that date. Cancellation should not trigger a refund. Preserve saved documents and reports after downgrade.

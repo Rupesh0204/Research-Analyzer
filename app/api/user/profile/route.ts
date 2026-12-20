@@ -50,7 +50,10 @@ export async function DELETE() {
   const admin = createAdminSupabase()
 
   // Delete all user data (cascade handles documents, chunks, queries, transactions)
-  await admin.from('profiles').delete().eq('id', user.id)
+  const { error: profileError } = await admin.from('profiles').delete().eq('id', user.id)
+  if (profileError) {
+    return NextResponse.json({ error: 'Could not delete account. Check for an open subscription first.' }, { status: 409 })
+  }
 
   // Delete auth user
   const { error: deleteAuthError } = await admin.auth.admin.deleteUser(user.id)

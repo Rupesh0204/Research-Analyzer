@@ -2,16 +2,54 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
+import type { Offer } from '@/lib/monthly-checkout'
 
 declare global { interface Window { Razorpay: any } }
 
 interface Profile { email: string; full_name: string | null; plan: string }
 
-export default function UpgradeView({ profile }: { profile: Profile }) {
+interface Props {
+  profile: Profile
+  monthly: boolean
+  offer: Offer | null
+  oneTimeAmount: number
+  testMode: boolean
+}
+
+export default function UpgradeView({ profile, monthly, offer, oneTimeAmount, testMode }: Props) {
   const [loading, setLoading] = useState(false)
+  const [confirmation, setConfirmation] = useState<Record<string, string> | null>(null)
   const router = useRouter()
+  const amount = monthly ? offer?.amount : oneTimeAmount
+  const price = amount ? '₹' + (amount / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : ''
+  const unavailable = monthly && !offer
+
+  async function confirmPayment(response: Record<string, string>) {
+    setLoading(true)
+    setConfirmation(response)
+    try {
+      const res = await fetch(monthly ? '/api/payment/subscription' : '/api/payment/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(monthly ? { action: 'verify', response } : response),
+      })
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error)
+      if (result.pending) {
+        toast('Waiting for a paid invoice. Check again shortly.')
+        return
+      }
+      toast.success(monthly ? 'Premium confirmed. Your unused credits carry over.' : 'Upgraded to Premium!')
+      router.push('/dashboard')
+      router.refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not confirm payment.')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   async function handleUpgrade() {
+    if (confirmation) return confirmPayment(confirmation)
     if (profile.plan === 'premium') { toast('Already on Premium! 🎉'); return }
     setLoading(true)
     try {
@@ -24,22 +62,21 @@ export default function UpgradeView({ profile }: { profile: Profile }) {
           document.head.appendChild(s)
         })
       }
-      const r = await fetch('/api/payment/create-order', { method: 'POST' })
+      const r = monthly ? await fetch('/api/payment/subscription', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'start', offer }),
+      }) : await fetch('/api/payment/create-order', { method: 'POST' })
       const order = await r.json()
       if (!r.ok) throw new Error(order.error)
 
       new window.Razorpay({
-        key: order.key_id, amount: order.amount, currency: order.currency,
-        order_id: order.order_id, name: 'ResearchAI', description: 'Upgrade to Premium',
+        key: order.key_id,
+        ...(monthly ? { subscription_id: order.subscription_id } :
+          { amount: order.amount, currency: order.currency, order_id: order.order_id }),
+        name: 'ResearchAI', description: monthly ? 'Monthly Premium autopay' : 'Upgrade to Premium',
         prefill: { email: profile.email, name: profile.full_name || '' },
         theme: { color: '#f59e0b' },
-        handler: async (resp: any) => {
-          const v = await fetch('/api/payment/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(resp) })
-          const d = await v.json()
-          if (!v.ok) { toast.error(d.error); return }
-          toast.success('🎉 Upgraded to Premium! Enjoy 50 credits.')
-          router.push('/dashboard'); router.refresh()
-        },
+        handler: confirmPayment,
         modal: { ondismiss: () => setLoading(false) },
       }).open()
     } catch (e: any) { toast.error(e.message); setLoading(false) }
@@ -61,7 +98,7 @@ export default function UpgradeView({ profile }: { profile: Profile }) {
         {profile.plan === 'premium' ? 'Full access to all features' : 'Get more credits and upload more documents'}
       </p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(245px, 100%), 1fr))', gap: 16, marginBottom: 20 }}>
         {/* Free */}
         <div style={card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -80,30 +117,40 @@ export default function UpgradeView({ profile }: { profile: Profile }) {
               {profile.plan === 'premium' ? 'ACTIVE' : 'BEST VALUE'}
             </span>
           </div>
-          <div style={{ fontSize: 34, fontWeight: 800, color: '#f59e0b', marginBottom: 3 }}>₹1</div>
-          <div style={{ fontSize: 11, color: '#606068', fontFamily: 'monospace', marginBottom: 16 }}>test mode</div>
-          {['50 credits', '3 documents', 'AI analysis', 'Export .json / .txt', 'Priority access'].map(feat)}
+          {profile.plan === 'free' && (unavailable ? (
+            <p role="status">Monthly checkout is temporarily unavailable.</p>
+          ) : (
+            <>
+              <div style={{ fontSize: 30, fontWeight: 800, color: '#f59e0b' }}>{price}{monthly && ' / month'}</div>
+              <p style={{ fontSize: 13, color: '#d1d1d8', marginBottom: 16 }}>
+                {offer ? `Autopay for ${offer.cycles} monthly payments. Unused credits roll over each paid month.` : 'One-time payment'}
+              </p>
+            </>
+          ))}
+          {[...(profile.plan === 'free' ? [monthly ? '50 credits added per paid month' : '50 credits'] : []),
+            '3 documents', 'AI analysis', 'Export .json / .txt', 'Priority access'].map(feat)}
+          {confirmation && <p role="status">Confirmation pending. Check again without paying twice.</p>}
           {profile.plan === 'free' && (
-            <button onClick={handleUpgrade} disabled={loading}
+            <button onClick={handleUpgrade} disabled={loading || unavailable}
               style={{ width: '100%', padding: '11px', background: '#f59e0b', color: '#000', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'inherit', marginTop: 20, opacity: loading ? 0.6 : 1, transition: 'opacity 0.15s' }}>
-              {loading ? 'Opening checkout…' : 'Upgrade Now — ₹1 →'}
+              {loading ? 'Please wait…' : confirmation ? 'Check payment' : monthly ? 'Set up monthly autopay' : 'Upgrade Now — ' + price}
             </button>
           )}
         </div>
       </div>
 
       {/* Test card info */}
-      <div style={{ background: '#1a1a1d', border: '1px solid #2e2e34', borderRadius: 12, padding: '16px 20px' }}>
+      {testMode && <div style={{ background: '#1a1a1d', border: '1px solid #2e2e34', borderRadius: 12, padding: '16px 20px' }}>
         <div style={{ fontWeight: 600, color: '#f59e0b', marginBottom: 10, fontSize: 13 }}>🧪 Razorpay Test Mode</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '5px 16px', fontSize: 13 }}>
+        {monthly ? <p>Test subscription only. No real charges.</p> : <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '5px 16px', fontSize: 13 }}>
           {[['Card', '4100 2800 0000 1007'], ['Expiry', 'Any future (e.g. 12/27)'], ['CVV', 'Any 3 digits'], ['OTP', '1234']].map(([k, v]) => (
             <>
               <span key={'k-' + k} style={{ color: '#9898a0' }}>{k}</span>
               <span key={'v-' + k} style={{ fontFamily: 'monospace', color: '#f1f1f3' }}>{v}</span>
             </>
           ))}
-        </div>
-      </div>
+        </div>}
+      </div>}
     </div>
   )
 }

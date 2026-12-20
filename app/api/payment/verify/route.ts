@@ -5,6 +5,9 @@ import { createAdminSupabase } from '@/lib/supabase/server'
 import { createHmac } from 'crypto'
 
 export async function POST(request: NextRequest) {
+  if (process.env.RAZORPAY_MONTHLY_ENABLED === 'true') {
+    return NextResponse.json({ error: 'One-time checkout is disabled.' }, { status: 409 })
+  }
   try {
     const supabase = createServerSupabase()
     const { data: { user }, error: authError } = await supabase.auth.getUser()

@@ -4,6 +4,9 @@ import { createServerSupabase } from '@/lib/supabase/server'
 import { createAdminSupabase } from '@/lib/supabase/server'
 
 export async function POST(request: NextRequest) {
+  if (process.env.RAZORPAY_MONTHLY_ENABLED === 'true') {
+    return NextResponse.json({ error: 'Refresh to use monthly checkout.' }, { status: 409 })
+  }
   try {
     const supabase = createServerSupabase()
     const { data: { user }, error: authError } = await supabase.auth.getUser()

@@ -21,11 +21,11 @@ Generate Insights also copies the paper's reference list from the saved text. Op
 
 Both AI answers use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
 
-**Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium has 50 credits and three files up to 20 MB each. Sessions and monthly billing are future work.
+**Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium allows three files up to 20 MB each.
 
-**Billing today** — Premium is a one-time upgrade. Checkout shows ₹1 even if the server price changes. The app sets the balance to 50 and stores no renewal date. See the [monthly billing plan](monthly-billing.md) for the proposed changes and owner steps.
+**Billing today** — The default one-time upgrade sets the balance to 50. Checkout displays the configured price. See the [monthly billing plan](monthly-billing.md) for test settings and owner steps.
 
-**Monthly billing prepared locally** — Each successful monthly payment will add 50 credits to the unused balance. For example, 7 becomes 57. The current checkout still uses one-time payments.
+**Monthly checkout** — Disabled by default and limited to Razorpay Test Mode. The first verified paid month adds 50 credits, so 7 becomes 57. Automatic renewal processing and cancellation are still pending.
 
 ## Long papers
 
@@ -47,7 +47,7 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | documents/page.tsx | Page loads your files and plan limits without downloading every paper's text. |
 | history/page.tsx | Page loads your profile and recent queries together. It checks for an extra row to see whether older queries are available. |
 | settings/page.tsx | Page loads your account and recent payments. |
-| upgrade/page.tsx | Page loads your plan for checkout. |
+| upgrade/page.tsx | Page loads your plan, checkout mode and price. It hides monthly checkout when Razorpay cannot confirm the offer. |
 | dashboard, documents, history, settings and upgrade / loading.tsx | Each Loading function shows PageSkeleton while data arrives. Otherwise the wait has no placeholder. |
 | error.tsx, not-found.tsx | Error offers recovery when a screen fails. NotFound handles missing addresses. |
 
@@ -65,7 +65,7 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | HistoryView.tsx | HistoryView searches, filters and opens saved answers. loadOlder adds earlier queries without repeating IDs or clearing filters. |
 | ExportButtons.tsx | ExportButtons offers TXT and JSON. download checks the response before saving a file so errors appear on screen. |
 | SettingsView.tsx | SettingsView shows your profile and payments. saveName, changePw and deleteAccount handle the three account actions. |
-| UpgradeView.tsx | UpgradeView compares plans. feat draws each benefit. handleUpgrade opens Razorpay, handler verifies payment and ondismiss releases the button when checkout closes. |
+| UpgradeView.tsx | UpgradeView compares plans. feat draws each benefit. handleUpgrade opens Razorpay. confirmPayment lets you retry confirmation without paying again. ondismiss releases the button when checkout closes. |
 
 ## Behind the screens
 
@@ -81,7 +81,10 @@ These routes live in `app/api/`. GET reads, POST starts an action, PATCH edits a
 | queries/export/route.ts | GET checks ownership and file type. TXT is readable text. JSON keeps the full result, original filename, report date and mode. Both filenames include the date and a short ID. |
 | lib/query-document.ts | queryDocument reads the linked paper whether it arrives alone or in a list. Missing papers leave the saved answer available. |
 | lib/report-text.ts | reportText builds the saved sections for TXT and insights Copy. Sharing this function keeps both versions consistent. |
-| user/profile/route.ts | GET reads your account, PATCH edits the name and DELETE removes profile data and the login. |
+| user/profile/route.ts | GET reads your account, PATCH edits the name and DELETE stops before removing the login if the profile cannot be deleted, including during an open subscription. |
+| payment/subscription/route.ts | POST checks your login and starts or confirms a monthly checkout. A pending response means the payment has not been confirmed. |
+| lib/monthly-checkout.ts | monthlyEnabled selects the checkout mode. credentials checks test settings. razorpay calls the provider. monthlyOffer checks price and frequency. startCheckout reserves or reuses a subscription. verifyCheckout checks the signature, payment and invoice before requesting credits. CheckoutError supplies safe messages for the screen. |
+| test-documents/checkout.test.cjs | fixture supplies fake Razorpay and database replies. Run npm test to check price changes, checkout reuse and payment confirmation offline. |
 | payment/create-order/route.ts | POST creates a one-time Razorpay order and attempts to save the purchase. It currently ignores save errors. |
 | payment/verify/route.ts | POST checks the checkout signature, updates the order and separately sets Premium and 50 credits. |
 | webhook/route.ts | POST handles payment.captured if checkout closes. It can overlap with checkout verification and currently uses the API secret. |

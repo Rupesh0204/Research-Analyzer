@@ -6,9 +6,27 @@ function clean(value: unknown): string {
 
 // Match complete number tokens, including signs and percentages, so 5
 // cannot be justified by 15, 5% or -5. Do not perform implied calculations.
+const numberToken = /[+\u2212-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*%)?/g
+
 function numbers(text: string): string[] {
-  const tokens = text.replace(/\u2212/g, '-').match(/[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*%)?/g) || []
-  return tokens.map(token => token.replace(/[,\s]/g, ''))
+  return (text.match(numberToken) || []).map(token => token.replace(/\u2212/g, '-').replace(/[,\s]/g, ''))
+}
+
+// A substring may start inside a number but also appear intact later.
+export function quotePassage(passages: string[], text: string): number {
+  if (!text) return -1
+  return passages.findIndex(passage => {
+    let start = passage.indexOf(text)
+    if (start < 0) return false
+    const tokens = Array.from(passage.matchAll(numberToken))
+    const insideNumber = (position: number) => tokens.some(token =>
+      token.index < position && position < token.index + token[0].length)
+    while (start >= 0) {
+      if (!insideNumber(start) && !insideNumber(start + text.length)) return true
+      start = passage.indexOf(text, start + 1)
+    }
+    return false
+  })
 }
 
 // Require a shared content word to reject an unrelated quote paired with a
@@ -49,13 +67,7 @@ export function groundedReport(
   function verifiedQuote(value: unknown) {
     const text = clean(value)
     if (!text) return null
-    const index = passages.findIndex(passage => {
-      const start = passage.indexOf(text)
-      if (start < 0) return false
-      // Do not validate a clipped number such as "5%" taken from "15%".
-      if (/^\d/.test(text) && /[\d.,+-]/.test(passage.charAt(start - 1))) return false
-      return !(/\d$/.test(text) && /[\d%]/.test(passage.charAt(start + text.length)))
-    })
+    const index = quotePassage(passages, text)
     return index < 0 ? null : { text, source: 'Passage ' + (index + 1) }
   }
 

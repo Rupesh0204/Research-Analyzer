@@ -3,7 +3,7 @@
 // Order: Gemini main model -> Gemini fallback model -> Groq
 // =============================================
 
-import { groundedReport } from './grounded-report'
+import { groundedReport, quotePassage } from './grounded-report'
 import { ResearchMode, ResearchResult } from '@/types'
 
 const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
@@ -235,7 +235,7 @@ function customAnswer(result: ResearchResult & { supported?: boolean }, chunks: 
     if (typeof citation?.text !== 'string') continue
     const text = citation.text.replace(/\s+/g, ' ').trim()
     if (!text || seen.has(text)) continue
-    const index = passages.findIndex(passage => passage.includes(text))
+    const index = quotePassage(passages, text)
     if (index < 0) continue
     seen.add(text)
     citations.push({ text, source: 'Passage ' + (index + 1) })

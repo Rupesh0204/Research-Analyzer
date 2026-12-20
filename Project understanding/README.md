@@ -126,5 +126,10 @@ These files are in `lib/ai/`.
 | .eslintrc.json, .gitignore | Set code checks and keep local secrets, dependencies and build output out of Git. |
 | README.md, test-documents/SETUP_GUIDE.md, HOW_TO_RUN.md, CHANGES_NEEDED.md | Setup and older project notes. Check them against current code before following old instructions. |
 | test-documents/sample-research-paper.txt | Practice file for testing upload, search and answers without using personal research. |
+| test-documents/research.test.cjs | Run `npm test` with Node 20 or newer. The ask helper uses fixed AI replies to check prompts, section selection and citations. The tests also check figures, tables and references. |
+
+**Checking numbers in quotes** — Both custom answers and insights use quotePassage in grounded-report.ts. It checks where a quote starts and ends so that 5.5% cannot be taken from 15.5%. If a later passage contains the complete value, that passage can still support the quote.
+
+**Offline test coverage** — The sample survey and two fictional papers about bus routes and library interviews cover numerical and written answers, missing evidence and misleading quotes. These tests run without credits or a database. Live model accuracy still needs a separate check.
 
 **Final live check** - Test real sign-in, upload, retry, answers, balances, exports and payment in test mode. Check Vercel and Supabase timings together. A server interruption between a charge and a saved result still needs reconciliation.

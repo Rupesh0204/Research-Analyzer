@@ -5,10 +5,8 @@ import DataInsightsView from '@/components/DataInsightsView'
 import RelatedPapers from '@/components/RelatedPapers'
 import FigureList from '@/components/FigureList'
 import PaperReferences from '@/components/PaperReferences'
-import { relatedPaperLines } from '@/lib/paper-links'
-import { figureLines } from '@/lib/figure-lines'
-import { dataInsightLines } from '@/lib/data-insight-lines'
-import { referenceText } from '@/lib/reference-text'
+import { reportText } from '@/lib/report-text'
+import ExportButtons from '@/components/ExportButtons'
 import { aimSections } from '@/lib/aim-sections'
 import { useState } from 'react'
 import type { ResearchResult } from '@/types'
@@ -17,25 +15,8 @@ import styles from './ResultView.module.css'
 
 export default function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: string; ms?: number | null; model?: string | null }) {
   async function copy() {
-    const references = referenceText(result)
-    const t = result.mode === 'custom' ? result.summary : [
-      `Topic: ${result.topic}`,
-      `Summary:\n${result.summary}`,
-      ...aimSections(result).map(section => section.title + '\n' + section.text),
-      `Key Points:\n${result.key_points.map((p, i) => `${i + 1}. ${p}`).join('\n')}`,
-      `Insights:\n${result.insights.map(i => `\u2022 ${i}`).join('\n')}`,
-      ...(result.methodology ? ['Methodology\n' + result.methodology] : []),
-      ...(result.limitations ? ['Limitations\n' + result.limitations] : []),
-      ...(result.evidence_note ? [result.evidence_note] : []),
-      ...result.citations.map((citation, i) => '[' + (i + 1) + '] ' + citation.source + '\n' + citation.text),
-      ...dataInsightLines(result),
-      ...figureLines(result),
-      ...relatedPaperLines(result),
-      ...(references ? ['References from the paper\n' + references] : []),
-      `Confidence: ${Math.round(result.confidence_score * 100)}%`,
-    ].join('\n\n')
     try {
-      await navigator.clipboard.writeText(t)
+      await navigator.clipboard.writeText(result.mode === 'custom' ? result.summary : reportText(result))
       toast.success('Copied!')
     } catch {
       toast.error('Could not copy. Select the text to copy it manually.')
@@ -56,10 +37,7 @@ export default function ResultView({ result, qId, ms, model }: { result: Researc
       </div>
       <div className={styles.actions}>
         <button type="button" onClick={copy}>Copy</button>
-        {(['txt', 'json'] as const).map(format => (
-          <a key={format} href={`/api/queries/export?id=${encodeURIComponent(qId)}&format=${format}`}
-            download aria-label={`Download ${format.toUpperCase()}`}>{format.toUpperCase()}</a>
-        ))}
+        <ExportButtons id={qId} />
       </div>
     </div>
   )

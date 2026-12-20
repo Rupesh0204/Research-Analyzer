@@ -5,7 +5,9 @@ Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choos
 - **Generate Insights** creates an overview with a summary, main purpose, specific objectives, findings and possible interpretations. The app checks that each purpose and objective appears in the selected passages. If it cannot find a statement, it says so. Open **What will I get?** above the button to preview the sections for free.
 - **Custom Prompt** puts the direct answer first. You can ask for a number, one sentence or a list. Open **Supporting quotes** to check the source text. If no quote matches, new answers say the evidence could not be verified. This still counts as a completed request. Enter at least 10 characters and select **Ask Question**. A short Gemini request identifies up to three relevant sections, such as Methods and Results. This uses the existing AI quota and costs no extra app credit. If the request fails, the app checks keywords and still runs the usual search.
 
-Documents and History share one report view. **Overview** covers the summary, purpose, methods and limitations. **Findings** separates key results from interpretations. **Data & figures** contains measurements and captions. **Sources** collects citations, references and related papers. Sections appear when their content is available. Copy and downloads include the whole report regardless of which section is open.
+Documents and History share one report view. **Overview** covers the summary, purpose, methods and limitations. **Findings** separates key results from interpretations. **Data & figures** contains measurements and captions. **Sources** collects citations, references and related papers. Sections appear when their content is available. Copy and downloads include the whole insights report regardless of which section is open. For custom questions, Copy takes just the answer and downloads also include the saved evidence.
+
+**History** starts with the newest 100 queries. Use **Load older queries** to add up to 25 at a time. Search checks loaded document titles, filenames, prompts and topics. Filters narrow the list by type and status. Reset clears them. The cards count all loaded queries. Average confidence excludes custom answers and missing scores.
 
 **Data insights** appears only when the saved text contains recognizable measurements or comparable table rows. It shows up to five original excerpts and three table comparisons. Open **View source rows** to check the figures. The app compares values in the same column with matching units. It makes no extra AI request and spends no extra credit.
 
@@ -39,7 +41,7 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | auth/callback/route.ts | GET exchanges the email code for a login session. Recovery goes to Settings so you can change the password. |
 | dashboard/page.tsx | DashboardPage shows credit usage, files, recent questions and confidence scores. |
 | documents/page.tsx | Page loads your files and plan limits without downloading every paper's text. |
-| history/page.tsx | Page loads your profile and up to 100 recent questions together, avoiding an extra login check. |
+| history/page.tsx | Page loads your profile and recent queries together. It checks for an extra row to see whether older queries are available. |
 | settings/page.tsx | Page loads your account and recent payments. |
 | upgrade/page.tsx | Page loads your plan for checkout. |
 | dashboard, documents, history, settings and upgrade / loading.tsx | Each Loading function shows PageSkeleton while data arrives. Otherwise the wait has no placeholder. |
@@ -56,7 +58,8 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | CustomAnswer.tsx | CustomAnswer displays the answer and expandable quotes in Documents and History. Copy takes only the answer. Older answers keep their saved quotes. |
 | ResearchPanel.tsx | The expandable guide explains the report without contacting the AI. submit sends your choice. New results receive focus so you can start reading immediately. |
 | ResultView.tsx, ResultView.module.css | ResultView displays both new and saved results. The section buttons organize reports and copy puts text on the clipboard. The CSS sets the layout, spacing and keyboard focus styles. |
-| HistoryView.tsx | HistoryView filters and expands earlier answers. dlExport downloads JSON or text so you can keep a copy. |
+| HistoryView.tsx | HistoryView searches, filters and opens saved answers. loadOlder adds earlier queries without repeating IDs or clearing filters. |
+| ExportButtons.tsx | ExportButtons offers TXT and JSON. download checks the response before saving a file so errors appear on screen. |
 | SettingsView.tsx | SettingsView shows your profile and payments. saveName, changePw and deleteAccount handle the three account actions. |
 | UpgradeView.tsx | UpgradeView compares plans. feat draws each benefit. handleUpgrade opens Razorpay, handler verifies payment and ondismiss releases the button when checkout closes. |
 
@@ -70,8 +73,10 @@ These routes live in `app/api/`. GET reads, POST starts an action, PATCH edits a
 | documents/retry/route.tsx | POST rebuilds a failed index from the saved file or text so you can retry without uploading again. |
 | documents/list/route.ts | GET lists your documents. DELETE removes the document and attempts to remove its stored file. |
 | queries/generate/route.ts | POST checks ownership and readiness, uses a built-in question for insights or your own prompt, then saves the answer in research_queries. changeCredit checks the latest balance before charging or refunding so overlapping requests do not overwrite each other. |
-| queries/history/route.ts | GET provides history in smaller batches. The History screen also reads directly from the database. |
-| queries/export/route.ts | GET turns a saved answer into a JSON or text download. |
+| queries/history/route.ts | GET checks the requested range and returns your next batch. Sorting by date and ID keeps tied dates in a consistent order. |
+| queries/export/route.ts | GET checks ownership and file type. TXT is readable text. JSON keeps the full result, original filename, report date and mode. Both filenames include the date and a short ID. |
+| lib/query-document.ts | queryDocument reads the linked paper whether it arrives alone or in a list. Missing papers leave the saved answer available. |
+| lib/report-text.ts | reportText builds the saved sections for TXT and insights Copy. Sharing this function keeps both versions consistent. |
 | user/profile/route.ts | GET reads your account, PATCH edits the name and DELETE removes profile data and the login. |
 | payment/create-order/route.ts | POST creates a Razorpay order and records the pending purchase. |
 | payment/verify/route.ts | POST checks the checkout response before granting Premium. |

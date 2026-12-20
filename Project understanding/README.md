@@ -5,7 +5,9 @@ Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choos
 - **Generate Insights** creates an overview with a summary, main purpose, specific objectives, findings and possible interpretations. The app checks that each purpose and objective appears in the selected passages. If it cannot find a statement, it says so. Open **What will I get?** above the button to preview the sections for free.
 - **Custom Prompt** answers a specific question. Enter at least 10 characters and select **Ask Question**.
 
-Both options use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
+Generate Insights also copies the paper's reference list from the saved text. Open **References from the paper** to see it. These are the sources the authors listed. The separate Citations section supports the AI answer.
+
+Both AI answers use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
 
 **Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium has 50 credits and three files up to 20 MB each. Sessions and monthly billing are future work.
 
@@ -65,13 +67,15 @@ These routes live in `app/api/`. GET reads, POST starts an action, PATCH edits a
 
 ## How a paper becomes an answer
 
-All five files are in `lib/ai/`.
+These files are in `lib/ai/`.
 
 1. **document-processor.ts** - validateFileSize checks the plan limit. extractTextFromFile chooses the reader. extractFromPDF reads all pages. renderPage separates words using their positions. cleanText removes stray characters and keeps line breaks. Image-only scans still need OCR.
 2. **chunker.ts** - chunkText keeps short headings and table rows in overlapping passages. chunkEnd looks for a natural break within 2,400 characters. safeOffset avoids splitting Unicode characters. estimateTokens estimates passage length.
 3. **embeddings.ts** - buildRequest prepares text for Gemini. postToGemini sends it and sleep pauses between retries. checkVector checks the 768 numbers and normalize scales them. generateEmbeddingBatches sends up to 20 passages at a time and generateEmbedding processes a question. These numbers let search match meaning.
 4. **rag-pipeline.ts** - indexDocument saves each batch before processing the next to reduce memory use. It clears partial work if a batch fails. runRAGPipeline finds relevant text and asks for a report. For insights, it checks the opening passages if search misses aim keywords. If nothing matches, it tries the opening pieces, which can miss later details.
 5. **llm.ts** - buildResearchPrompt combines the question and excerpts for a full report or a focused answer. callGemini and callGroq use send to contact each provider. callGeminiWithRetry and sleep handle temporary failures. verifiedQuote checks the wording against the paper. generateResearchReport tries backup models and checks the returned report before displaying it.
+
+6. **references.ts** - headingText recognizes common English bibliography headings. extractReferences copies the original lines until the next recognized section. Unusual layouts can cause missing or extra lines. paperReferences in the generation route tries the original file if the saved text is missing or looks cut off.
 
 ## Accounts, data and setup
 
@@ -82,6 +86,7 @@ All five files are in `lib/ai/`.
 | lib/supabase/server.ts | createServerSupabase reads login cookies. getAll and setAll read and refresh them. getOrCreateProfile restores a missing profile. createAdminSupabase handles privileged server work. |
 | supabase/SUPABASE_SETUP.sql | For a fresh database only. Defines tables, access rules and private file storage. handle_new_user creates profiles, handle_updated_at records edits and match_document_chunks finds similar text. HNSW speeds up search. |
 | types/index.ts | Defines the data shapes, plan limits, credit cost and price settings used by the app. |
+| components/PaperReferences.tsx, lib/reference-text.ts | PaperReferences shows the expandable list in reports and History. referenceText supplies the same text for Copy and TXT downloads, including a warning if the original was unavailable. JSON preserves the saved fields. |
 | lib/aim-sections.ts | aimSections formats the purpose and objectives for the report, History, Copy and TXT export. Older reports keep their original layout. |
 | lib/utils.ts, lib/styles.ts | Optional helpers. cn combines styles, formatDate and formatFileSize make values readable, truncate shortens text, getConfidenceLabel and getConfidenceBarColor explain scores. C stores colors. Current screens mostly style themselves. |
 | package.json, package-lock.json | Define commands and packages and pin versions for repeatable installs. |

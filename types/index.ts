@@ -84,6 +84,8 @@ export interface ResearchResult {
   summary: string
   purpose?: string | null
   objectives?: string[]
+  references?: string
+  references_incomplete?: boolean
   key_points: string[]
   insights: string[]
   citations: Citation[]

@@ -1,6 +1,8 @@
 // POST /api/queries/generate — Full RAG pipeline endpoint
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
+import { extractTextFromFile } from '@/lib/ai/document-processor'
+import { extractReferences } from '@/lib/ai/references'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
 
 const insightsQuery = 'Summarize the research purpose, specific objectives, main findings, supporting evidence and limitations of this document.'
@@ -36,6 +38,33 @@ async function changeCredit(
   throw new Error('Credit balance is busy. Please try again.')
 }
 
+// Older uploads may have stored only a prefix. Use the signed-in user's
+// storage client for recovery and keep the report usable if recovery fails.
+async function paperReferences(
+  supabase: ReturnType<typeof createServerSupabase>,
+  userId: string,
+  document: { status: string; raw_text?: string; file_type?: string; storage_path?: string }
+) {
+  let text = document.raw_text || ''
+  let incomplete = !text || text.length === 50_000
+  const path = document.storage_path
+  if (incomplete && path?.startsWith(userId + '/') && !path.includes('..')) {
+    try {
+      const { data } = await supabase.storage.from('documents').download(path)
+      if (data) {
+        const original = await extractTextFromFile(Buffer.from(await data.arrayBuffer()), document.file_type)
+        if (original.length >= text.length) {
+          text = original
+          incomplete = !text
+        }
+      }
+    } catch {
+      // The saved text may still contain part of the bibliography.
+    }
+  }
+  return { references: extractReferences(text), references_incomplete: incomplete }
+}
+
 export async function POST(request: NextRequest) {
   const startTime = Date.now()
 
@@ -68,10 +97,15 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const documents = supabase.from('documents')
+    const documentQuery = mode === 'insights'
+      ? documents.select('status, raw_text, file_type, storage_path')
+      : documents.select('status')
+
     const [{ data: profile, error: profileError }, { data: document, error: docError }] = await Promise.all([
       supabase.from('profiles').select('plan, credits, total_queries')
         .eq('id', user.id).maybeSingle(),
-      supabase.from('documents').select('status')
+      documentQuery
         .eq('id', document_id).eq('user_id', user.id).maybeSingle(),
     ])
     if (profileError || docError) throw new Error('Could not load research details')
@@ -131,6 +165,11 @@ export async function POST(request: NextRequest) {
         profile.plan,
         mode
       )
+
+      // Only document text can supply bibliography entries, never the model.
+      if (mode === 'insights') {
+        Object.assign(result, await paperReferences(supabase, user.id, document))
+      }
 
       const processingTime = Date.now() - startTime
 

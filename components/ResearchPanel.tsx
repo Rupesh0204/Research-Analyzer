@@ -1,4 +1,6 @@
 'use client'
+import PaperReferences from '@/components/PaperReferences'
+import { referenceText } from '@/lib/reference-text'
 import { aimSections } from '@/lib/aim-sections'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -25,12 +27,14 @@ function ConfBar({ score }: { score: number }) {
 
 function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: string; ms?: number; model?: string }) {
   async function copy() {
+    const references = referenceText(result)
     const t = result.mode === 'custom' ? result.summary : [
       `Topic: ${result.topic}`,
       `Summary:\n${result.summary}`,
       ...aimSections(result).map(section => section.title + '\n' + section.text),
       `Key Points:\n${result.key_points.map((p, i) => `${i + 1}. ${p}`).join('\n')}`,
       `Insights:\n${result.insights.map(i => `\u2022 ${i}`).join('\n')}`,
+      ...(references ? ['References from the paper\n' + references] : []),
       `Confidence: ${Math.round(result.confidence_score * 100)}%`,
     ].join('\n\n')
     await navigator.clipboard.writeText(t)
@@ -117,6 +121,8 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
         </div>
       )}
 
+      <PaperReferences result={result} />
+
       {result.limitations && (
         <div style={{ ...box, fontSize: 12, color: '#9898a0', borderColor: '#3e3e45' }}>
           <strong>⚠ Limitations: </strong>{result.limitations}
@@ -201,6 +207,7 @@ export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Pro
               <li><strong>Purpose and objectives</strong> quote what the authors set out to do when the selected passages state it.</li>
               <li><strong>Key findings</strong> highlight the results the authors report.</li>
               <li><strong>Insights</strong> suggest what those findings could mean.</li>
+              <li><strong>References</strong> show the bibliography copied from the paper when available.</li>
               <li><strong>Citations</strong> point to supporting text when available.</li>
             </ul>
             <p>

@@ -1,4 +1,5 @@
 // GET /api/queries/export?id=<query_id>&format=json|txt
+import { referenceText } from '@/lib/reference-text'
 import { aimSections } from '@/lib/aim-sections'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase } from '@/lib/supabase/server'
@@ -66,6 +67,9 @@ export async function GET(request: NextRequest) {
         lines.push(`    "${c.text}"`)
       })
     }
+
+    const references = referenceText(result)
+    if (references) lines.push('', 'REFERENCES FROM THE PAPER', '-'.repeat(40), references)
 
     if (result.limitations) {
       lines.push(``, `LIMITATIONS`, `${'-'.repeat(40)}`, result.limitations)

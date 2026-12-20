@@ -1,4 +1,5 @@
 'use client'
+import PaperReferences from '@/components/PaperReferences'
 import { aimSections } from '@/lib/aim-sections'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
@@ -142,6 +143,7 @@ export default function HistoryView({ queries }: { queries: Query[] }) {
                       ))}
                     </div>
                   )}
+                  <PaperReferences result={q.result} />
                 </>
               ) : (
                 <div style={{ padding: 12, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, fontSize: 13, color: '#ef4444' }}>

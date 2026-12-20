@@ -10,7 +10,7 @@ export default function DashSidebar({ profile }: { profile: Profile }) {
   const path = usePathname()
   const router = useRouter()
   const maxCredits = profile.plan === 'premium' ? 50 : 10
-  const pct = Math.round((profile.credits / maxCredits) * 100)
+  const pct = Math.min(100, Math.round((profile.credits / maxCredits) * 100))
 
   async function logout() {
     await supabase.auth.signOut()
@@ -61,7 +61,7 @@ export default function DashSidebar({ profile }: { profile: Profile }) {
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 4 }}>
             <span style={{ color: '#606068' }}>Credits</span>
-            <span style={{ color: pct <= 20 ? '#ef4444' : '#f59e0b', fontFamily: 'monospace', fontWeight: 600 }}>{profile.credits}/{maxCredits}</span>
+            <span style={{ color: pct <= 20 ? '#ef4444' : '#f59e0b', fontFamily: 'monospace', fontWeight: 600 }}>{profile.credits}{profile.plan === 'free' && '/' + maxCredits}</span>
           </div>
           <div style={{ height: 4, background: '#2e2e34', borderRadius: 99, overflow: 'hidden' }}>
             <div style={{ height: '100%', width: `${Math.max(3, pct)}%`, background: pct <= 20 ? '#ef4444' : '#f59e0b', borderRadius: 99, transition: 'width 0.5s ease' }} />

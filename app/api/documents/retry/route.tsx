@@ -6,6 +6,7 @@ import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server
 import { cleanText, extractTextFromFile } from '@/lib/ai/document-processor'
 import { indexDocument } from '@/lib/ai/rag-pipeline'
 import { PLAN_LIMITS } from '@/types'
+import { checkDueAccess } from '@/lib/monthly-events'
 
 const BUCKET = 'documents'
 const DOC_FIELDS =
@@ -55,6 +56,9 @@ export async function POST(request: NextRequest) {
     }
 
     // A retried document becomes active again, so respect the plan limit
+    if (!await checkDueAccess(adminSupabase, user.id)) {
+      return NextResponse.json({ error: 'Could not confirm your plan. Retry shortly.' }, { status: 503 })
+    }
     const { data: profile } = await supabase
       .from('profiles')
       .select('plan')

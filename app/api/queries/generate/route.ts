@@ -7,6 +7,7 @@ import { extractFigures } from '@/lib/ai/figures'
 import { extractDataInsights } from '@/lib/ai/data-insights'
 import { extractReferences } from '@/lib/ai/references'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
+import { checkDueAccess } from '@/lib/monthly-events'
 
 const insightsQuery = 'Summarize the research purpose, specific objectives, main findings, supporting evidence and limitations of this document.'
 
@@ -105,6 +106,10 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const adminSupabase = createAdminSupabase()
+    if (!await checkDueAccess(adminSupabase, user.id)) {
+      return NextResponse.json({ error: 'Could not confirm your plan. Retry shortly.' }, { status: 503 })
+    }
     const documents = supabase.from('documents')
     const documentQuery = mode === 'insights'
       ? documents.select('status, raw_text, file_type, storage_path')
@@ -136,9 +141,6 @@ export async function POST(request: NextRequest) {
         { status: 422 }
       )
     }
-
-    const adminSupabase = createAdminSupabase()
-
     // Create query record (status: processing)
     const { data: queryRecord, error: queryError } = await adminSupabase
       .from('research_queries')

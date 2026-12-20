@@ -1,0 +1,30 @@
+# Publish ResearchAI
+
+The files are prepared locally. Publishing code alone cannot create database tables, a payment plan or dashboard secrets. The steps below require owner access.
+
+## 1. Prepare the existing database
+
+- Back up the existing project and check the schema in a test copy. Keep the existing 768-dimensional embeddings, private documents bucket and user data.
+- Run `npm run release:sql` to rebuild [supabase/release.sql](../supabase/release.sql) if needed. It is generated locally and ignored by Git. The three source migrations are tracked.
+- In Supabase SQL Editor, run the generated release file once, as one transaction. It needs the existing profiles, research_queries and transactions tables. Do not rerun SUPABASE_SETUP.sql or run anything in test-documents on the live project. If you already applied an earlier billing migration, compare the schema first. This bundle assumes no monthly tables yet.
+- The release restricts profile edits and installs both payment functions. Apply it **before accepting orders with the new build**. Finish pending one-time payments before switching billing modes.
+
+## 2. Configure the deployment
+
+- Use [.env.template](../.env.template) as a checklist. Keep existing working Supabase, Gemini and Groq settings. Server secrets stay in the deployment environment. Never put them in a NEXT_PUBLIC variable.
+- Set FEEDBACK_ADMIN_USER_ID to the intended admin's Supabase Auth UUID. Leaving it empty hides the review page. Ratings and suggestions still save.
+- Use Razorpay test credentials and create a monthly INR plan. Enter its plan ID and the agreed number of monthly charges in RAZORPAY_MONTHLY_PLAN_ID and RAZORPAY_MONTHLY_CYCLES. Set RAZORPAY_MONTHLY_ENABLED=true for monthly checkout and keep RAZORPAY_ALLOW_LIVE=false for testing.
+- Set two different private values for RAZORPAY_WEBHOOK_SECRET and CRON_SECRET. Both must differ from the API secret. Configure the matching webhook secret in Razorpay for **both** checkout modes. The old API secret no longer works as a webhook secret.
+- Point Razorpay to the deployed HTTPS URL ending in `/api/webhook`. Enable payment.captured and the available [subscription events](https://razorpay.com/docs/webhooks/subscriptions/) for authentication, activation, charges, updates, pending or halted payments, cancellation, completion, pausing and resuming.
+- In Supabase Auth, check the site URL and the approved `/auth/callback` URL for the deployed domain. Confirm the Vercel project uses the intended environment and database region. Save configuration before building.
+
+## 3. Publish and verify
+
+1. Run `npm test`, `npx tsc --noEmit`, `npx next lint` and `npm run build`. Review and commit the changes yourself. Push or publish when ready.
+2. Check the production deployment logs and confirm [the daily schedule](../vercel.json) is registered for `/api/billing/reconcile`. It requests the route at 00:15 UTC daily. Confirm successful execution and review any failed count. This job skips work when monthly billing is off.
+3. Sign in as a normal test account. Upload a sample, ask a question, generate insights and verify credits. Reopen History, search, copy and download both formats. Test a failed upload and retry. Compare response times with the earlier deployment.
+4. Save and edit feedback, submit a suggestion in Settings and check the admin review page with the configured admin. Normal accounts should not see it.
+5. Complete a test checkout. Verify exactly 50 credits are added once even when both confirmation paths run. Verify renewal, failure, recovery and delayed events. Stop autopay in Settings and confirm Razorpay schedules the stop. Verify access until the paid end, downgrade and preserved reports.
+6. Decide the expiry policy and confirm the monthly price and cycle count. Only after test approval, configure the matching live keys, live plan and live webhook, then enable RAZORPAY_ALLOW_LIVE and redeploy. Never use a test subscription as a live one. Keep environments separate.
+
+If a deployment fails, keep the database and payment records intact. Reconcile open mandates with Razorpay before changing payment modes or rolling back. Disabling a flag does not cancel existing mandates.

@@ -3,15 +3,41 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import toast from 'react-hot-toast'
+import FeedbackForm from './FeedbackForm'
+import Link from 'next/link'
 
 interface Profile { id: string; email: string; full_name: string | null; plan: string; credits: number; total_queries: number; created_at: string }
 interface Tx { id: string; amount: number; status: string; plan_upgraded_to: string | null; credits_added: number; created_at: string }
 
-export default function SettingsView({ profile, transactions }: { profile: Profile; transactions: Tx[] }) {
+interface SettingsProps {
+  profile: Profile
+  transactions: Tx[]
+  admin: boolean
+  billingError?: boolean
+  subscription?: { status: string; paid_until: string | null; cancel_at_cycle_end: boolean; amount_paise: number }
+}
+
+export default function SettingsView({ profile, transactions, admin, subscription, billingError }: SettingsProps) {
+  const [cancelling, setCancelling] = useState(false)
   const [name, setName] = useState(profile.full_name || '')
   const [newPw, setNewPw] = useState(''); const [confPw, setConfPw] = useState('')
   const [savingN, setSavingN] = useState(false); const [savingP, setSavingP] = useState(false); const [deleting, setDeleting] = useState(false)
   const router = useRouter()
+
+  async function cancel() {
+    if (!confirm('Stop future payments? Premium stays available through the paid period. No refund will be issued.')) return
+    setCancelling(true)
+    try {
+      const response = await fetch('/api/payment/cancel', { method: 'POST' })
+      if (!response.ok) throw new Error()
+      toast.success('Autopay cancellation confirmed.')
+      router.refresh()
+    } catch {
+      toast.error('Unable to confirm cancellation. Refresh and check your plan.')
+    } finally {
+      setCancelling(false)
+    }
+  }
 
   async function saveName(e: React.FormEvent) {
     e.preventDefault(); setSavingN(true)
@@ -49,7 +75,24 @@ export default function SettingsView({ profile, transactions }: { profile: Profi
       <h1 style={{ fontSize: 24, fontWeight: 700, marginBottom: 4 }}>Settings</h1>
       <p style={{ color: '#9898a0', fontSize: 13, marginBottom: 24 }}>Manage your account</p>
 
-      {/* Overview */}
+      {/* Subscription */}
+      {billingError && <p role="alert">Billing details are unavailable. Please refresh before making changes.</p>}
+      {subscription && <section style={sec}>
+        <h2 style={secH}>Monthly Premium</h2>
+        <div style={{ ...secB, fontSize: 14, lineHeight: 1.8 }}>
+          <p>₹{(subscription.amount_paise / 100).toFixed(2)} per month · {subscription.status}</p>
+          {subscription.paid_until && <p>Paid through {new Date(subscription.paid_until).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
+          {['pending', 'halted'].includes(subscription.status) && <p>Renewal failed. Check your payment method with Razorpay.</p>}
+          {subscription.cancel_at_cycle_end || ['cancelled', 'completed', 'expired'].includes(subscription.status)
+            ? <p>No further automatic payments.</p>
+            : <>
+              <p>Stopping autopay keeps your paid access until the period ends. No refunds.</p>
+              <button style={{ ...btn, marginTop: 10 }} disabled={cancelling} onClick={cancel}>
+                {cancelling ? 'Confirming…' : subscription.status === 'created' ? 'Cancel checkout' : 'Stop autopay'}
+              </button>
+            </>}
+        </div>
+      </section>}
       <div style={sec}>
         <div style={secH}>Account Overview</div>
         <div style={secB}>
@@ -105,7 +148,7 @@ export default function SettingsView({ profile, transactions }: { profile: Profi
           ) : transactions.map(tx => (
             <div key={tx.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #2e2e34' }}>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 500 }}>{tx.plan_upgraded_to === 'premium' ? 'Premium Upgrade' : 'Transaction'}</div>
+                <div style={{ fontSize: 13, fontWeight: 500 }}>{tx.plan_upgraded_to === 'monthly' ? 'Monthly Premium' : tx.plan_upgraded_to === 'premium' ? 'Premium Upgrade' : 'Transaction'}</div>
                 <div style={{ fontSize: 11, color: '#606068', fontFamily: 'monospace', marginTop: 2 }}>
                   {new Date(tx.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}{tx.credits_added > 0 ? ` · +${tx.credits_added} credits` : ''}
                 </div>
@@ -119,7 +162,14 @@ export default function SettingsView({ profile, transactions }: { profile: Profi
         </div>
       </div>
 
-      {/* Danger */}
+      {/* Suggestions */}
+      <section style={sec}>
+        <h2 style={secH}>Suggestions</h2>
+        <div style={secB}>
+          <FeedbackForm />
+          {admin && <Link href="/admin/feedback" style={{ color: '#fbbf24' }}>Review all feedback</Link>}
+        </div>
+      </section>
       <div style={{ ...sec, borderColor: 'rgba(239,68,68,0.25)' }}>
         <div style={{ ...secH, color: '#ef4444', borderColor: 'rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.05)' }}>Danger Zone</div>
         <div style={secB}>

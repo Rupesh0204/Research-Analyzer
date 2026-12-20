@@ -2,7 +2,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { createAdminSupabase } from '@/lib/supabase/server'
-import { createHmac } from 'crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { confirmOrder } from '@/lib/one-time-payment'
 
 export async function POST(request: NextRequest) {
   if (process.env.RAZORPAY_MONTHLY_ENABLED === 'true') {
@@ -19,7 +20,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = body
 
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    if (typeof razorpay_order_id !== 'string' || !/^order_\w+$/.test(razorpay_order_id) ||
+        typeof razorpay_payment_id !== 'string' || !/^pay_\w+$/.test(razorpay_payment_id) ||
+        typeof razorpay_signature !== 'string' || !/^[a-f0-9]{64}$/i.test(razorpay_signature)) {
       return NextResponse.json({ error: 'Missing payment details' }, { status: 400 })
     }
 
@@ -28,55 +31,32 @@ export async function POST(request: NextRequest) {
     const body_str = `${razorpay_order_id}|${razorpay_payment_id}`
     const expectedSignature = createHmac('sha256', secret)
       .update(body_str)
-      .digest('hex')
+      .digest()
 
-    if (expectedSignature !== razorpay_signature) {
+    if (!timingSafeEqual(expectedSignature, Buffer.from(razorpay_signature, 'hex'))) {
       return NextResponse.json({ error: 'Invalid payment signature' }, { status: 400 })
     }
 
     const adminSupabase = createAdminSupabase()
 
-    // Check for duplicate processing
-    const { data: existingTx } = await adminSupabase
-      .from('transactions')
-      .select('status')
-      .eq('razorpay_order_id', razorpay_order_id)
-      .single()
-
-    if (existingTx?.status === 'paid') {
-      return NextResponse.json({ error: 'Payment already processed' }, { status: 409 })
-    }
-
-    // Update transaction
-    await adminSupabase
-      .from('transactions')
-      .update({
-        razorpay_payment_id,
-        razorpay_signature,
-        status: 'paid',
-      })
-      .eq('razorpay_order_id', razorpay_order_id)
-      .eq('user_id', user.id)
-
-    // Upgrade user plan and add credits
-    await adminSupabase
-      .from('profiles')
-      .update({
-        plan: 'premium',
-        credits: 50,
-      })
-      .eq('id', user.id)
+    const auth = Buffer.from(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID + ':' + secret).toString('base64')
+    const response = await fetch('https://api.razorpay.com/v1/payments/' + razorpay_payment_id, {
+      headers: { Authorization: 'Basic ' + auth }, cache: 'no-store', signal: AbortSignal.timeout(10000),
+    })
+    if (!response.ok) throw new Error()
+    const payment = await response.json()
+    if (payment.order_id !== razorpay_order_id || payment.id !== razorpay_payment_id) throw new Error()
+    if (payment.status === 'authorized') return NextResponse.json({ pending: true }, { status: 202 })
+    if (!await confirmOrder(adminSupabase, payment, user.id)) throw new Error()
 
     return NextResponse.json({
       success: true,
       message: 'Payment verified! Your account has been upgraded to Premium.',
       plan: 'premium',
-      credits: 50,
     })
-  } catch (error) {
-    console.error('Payment verify error:', error)
+  } catch {
     return NextResponse.json({
-      error: error instanceof Error ? error.message : 'Payment verification failed',
+      error: 'Payment verification failed. Please check again.',
     }, { status: 500 })
   }
 }

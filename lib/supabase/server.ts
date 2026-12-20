@@ -36,7 +36,7 @@ export async function getOrCreateProfile(
   if (profile) return profile
 
   // Profile row missing (e.g. account existed before the DB trigger was set up) — create it now.
-  const { data: created, error: createErr } = await supabase
+  const { data: created, error: createErr } = await createAdminSupabase()
     .from('profiles')
     .insert({
       id: user.id,

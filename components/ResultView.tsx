@@ -7,6 +7,7 @@ import FigureList from '@/components/FigureList'
 import PaperReferences from '@/components/PaperReferences'
 import { reportText } from '@/lib/report-text'
 import ExportButtons from '@/components/ExportButtons'
+import FeedbackForm from '@/components/FeedbackForm'
 import { aimSections } from '@/lib/aim-sections'
 import { useState } from 'react'
 import type { ResearchResult } from '@/types'
@@ -47,6 +48,7 @@ export default function ResultView({ result, qId, ms, model }: { result: Researc
       <article className={styles.report}>
         <CustomAnswer result={result} />
         {toolbar}
+        <FeedbackForm key={qId} queryId={qId} />
       </article>
     )
   }
@@ -119,6 +121,7 @@ export default function ResultView({ result, qId, ms, model }: { result: Researc
         <PaperReferences result={result} />
         <RelatedPapers result={result} />
       </div>
+      <FeedbackForm key={qId} queryId={qId} />
     </article>
   )
 }

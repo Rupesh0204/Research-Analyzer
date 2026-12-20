@@ -9,6 +9,7 @@ import { createAdminSupabase } from '@/lib/supabase/server'
 import { extractTextFromFile, validateFileSize } from '@/lib/ai/document-processor'
 import { indexDocument } from '@/lib/ai/rag-pipeline'
 import { PLAN_LIMITS } from '@/types'
+import { checkDueAccess } from '@/lib/monthly-events'
 
 const BUCKET = 'documents'
 
@@ -53,6 +54,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Load user profile
+    if (!await checkDueAccess(adminSupabase, user.id)) {
+      await removeStoredFile(storagePath)
+      return NextResponse.json({ error: 'Could not confirm your plan. Retry shortly.' }, { status: 503 })
+    }
     const { data: profile, error: profileErr } = await supabase
       .from('profiles')
       .select('plan, credits')

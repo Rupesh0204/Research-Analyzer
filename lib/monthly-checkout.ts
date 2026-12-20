@@ -10,14 +10,18 @@ export class CheckoutError extends Error {}
 function credentials() {
   const key = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID
   const secret = process.env.RAZORPAY_KEY_SECRET
-  // Keep live mandates disabled until lifecycle webhooks and cancellation are ready.
-  if (!monthlyEnabled() || !key?.startsWith('rzp_test_') || !secret) {
-    throw new CheckoutError('Monthly checkout requires Razorpay Test Mode.')
+  const live = process.env.RAZORPAY_ALLOW_LIVE === 'true' && key?.startsWith('rzp_live_')
+  if (!monthlyEnabled() || !secret || (!key?.startsWith('rzp_test_') && !live)) {
+    throw new CheckoutError('Use Razorpay Test Mode until live billing is configured.')
+  }
+  if (live && (!process.env.CRON_SECRET || !process.env.RAZORPAY_WEBHOOK_SECRET ||
+      process.env.RAZORPAY_WEBHOOK_SECRET === secret)) {
+    throw new CheckoutError('Finish the renewal and webhook setup first.')
   }
   return { key, secret }
 }
 
-async function razorpay(path: string, body?: object) {
+export async function razorpay(path: string, body?: object) {
   const { key, secret } = credentials()
   const response = await fetch('https://api.razorpay.com/v1/' + path, {
     method: body ? 'POST' : 'GET',
@@ -68,7 +72,7 @@ export async function startCheckout(db: Admin, userId: string, shown: Offer) {
     } else {
       const existing = await razorpay('subscriptions/' + encodeURIComponent(open.subscription_id))
       if (existing.id !== open.subscription_id) throw new Error('Unexpected subscription')
-      if (existing.status === 'created' && existing.plan_id === offer.planId &&
+      if (!open.cancel_at_cycle_end && existing.status === 'created' && existing.plan_id === offer.planId &&
           existing.total_count === offer.cycles && open.amount_paise === offer.amount &&
           open.plan_id === offer.planId && open.total_cycles === offer.cycles && !open.first_paid_at) {
         return { key_id: key, subscription_id: existing.id }
@@ -121,16 +125,9 @@ export async function verifyCheckout(db: Admin, userId: string, response: Record
     razorpay('subscriptions/' + id), razorpay('payments/' + paymentId),
     razorpay('invoices?subscription_id=' + id),
   ])
-  const invoice = invoices.items?.find((item: { payment_id: string }) => item.payment_id === paymentId)
-  if (sub.id !== id || sub.plan_id !== saved.plan_id || sub.total_count !== saved.total_cycles ||
-      payment.id !== paymentId || payment.status !== 'captured' || payment.amount !== saved.amount_paise ||
-      payment.currency !== saved.currency || payment.amount_refunded !== 0 ||
-      invoice?.subscription_id !== id || invoice.status !== 'paid' || invoice.amount_paid !== saved.amount_paise ||
-      invoice.currency !== saved.currency || !Number.isSafeInteger(invoice.billing_start) ||
-      !Number.isSafeInteger(invoice.billing_end) || invoice.billing_start > Date.now() / 1000 ||
-      invoice.billing_end <= Date.now() / 1000) {
-    return { pending: true }
-  }
+  const invoice = invoices.items?.find((item: Invoice) => item.payment_id === paymentId)
+  if (!matchesSubscription(saved, sub) || payment.id !== paymentId ||
+      !paidInvoice(saved, invoice, payment)) return { pending: true }
   const { data, error: chargeError } = await db.rpc('apply_monthly_charge', {
     p_subscription_id: id, p_user_id: userId, p_plan_id: saved.plan_id, p_payment_id: paymentId,
     p_amount_paise: payment.amount, p_currency: payment.currency,
@@ -139,4 +136,42 @@ export async function verifyCheckout(db: Admin, userId: string, response: Record
   })
   if (chargeError || !['applied', 'already_applied'].includes(data)) throw new Error('Charge not confirmed')
   return { pending: false }
+}
+
+export interface Subscription {
+  subscription_id: string
+  plan_id: string
+  total_cycles: number
+  amount_paise: number
+  currency: string
+  paid_until: string | null
+}
+
+export interface Invoice {
+  subscription_id: string
+  payment_id: string
+  status: string
+  amount_paid: number
+  currency: string
+  billing_start: number
+  billing_end: number
+}
+
+export function matchesSubscription(saved: Subscription, sub: { id: string; plan_id: string; total_count: number }) {
+  return sub.id === saved.subscription_id && sub.plan_id === saved.plan_id && sub.total_count === saved.total_cycles
+}
+
+export function currentInvoice(invoice: Invoice) {
+  const now = Date.now() / 1000
+  return invoice.status === 'paid' && Number.isSafeInteger(invoice.billing_start) &&
+    Number.isSafeInteger(invoice.billing_end) && invoice.billing_start <= now && now < invoice.billing_end
+}
+
+export function paidInvoice(saved: Subscription, invoice: Invoice | undefined, payment: {
+  id: string; status: string; amount: number; currency: string; amount_refunded: number
+}) {
+  return invoice && currentInvoice(invoice) && invoice.subscription_id === saved.subscription_id &&
+    invoice.amount_paid === saved.amount_paise && invoice.currency === saved.currency &&
+    payment.id === invoice.payment_id && payment.status === 'captured' && payment.amount === saved.amount_paise &&
+    payment.currency === saved.currency && payment.amount_refunded === 0
 }

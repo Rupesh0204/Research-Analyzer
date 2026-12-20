@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test test-documents/research.test.cjs test-documents/checkout.test.cjs",
+    "test": "node --test test-documents/research.test.cjs test-documents/checkout.test.cjs test-documents/release.test.cjs",
+    "release:sql": "node scripts/release-sql.cjs",
     "lint": "next lint"
   },
   "dependencies": {

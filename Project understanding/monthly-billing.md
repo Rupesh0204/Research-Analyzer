@@ -1,45 +1,23 @@
-# Monthly Premium preparation
+# Monthly Premium
 
-Monthly checkout is implemented locally and disabled by default. The existing one-time checkout remains available while monthly mode is off.
+The default checkout is one-time. Monthly billing needs the [release setup](deployment.md). Existing Premium users are never automatically enrolled.
 
-## Test settings for the final setup phase
+## What happens on screen
 
-Use the existing Razorpay test key ID and server secret. After applying the migration in the test environment, set RAZORPAY_MONTHLY_PLAN_ID to a monthly INR plan ID and RAZORPAY_MONTHLY_CYCLES to the agreed number of payments, at least two. Set RAZORPAY_MONTHLY_ENABLED to true only when ready to test. The ignored local .env.example has placeholders. Never commit credentials.
+1. Upgrade shows the monthly INR price and number of payments. The server checks the plan again before opening [Razorpay checkout](https://razorpay.com/docs/payments/subscriptions/integration-guide/).
+2. Each successful paid month adds 50 credits. A balance of 7 becomes 57. Approval of a payment method alone grants no credits.
+3. If confirmation is delayed, use **Check payment** in the same tab. If you close the tab, the webhook and scheduled checks can confirm a paid invoice later.
+4. Settings lists the latest payments, current billing status and paid-through date in India time. **Stop autopay** requests [cancellation at the end of an active cycle](https://razorpay.com/docs/api/payments/subscriptions/cancel-subscription/). Unpaid or inactive mandates request immediate cancellation. There is no automatic refund.
+5. A failed renewal grants no new credits. The current period remains paid until it ends. The assumed expiry policy spends Premium credits first and keeps only the unused portion of the starting Free balance after downgrade. Previous reports and files remain available.
+6. An open subscription prevents account deletion. Stop autopay first and wait for any paid period to finish.
 
-Monthly mode disables the one-time checkout routes. Finish pending orders before switching. The Upgrade page reads the price from Razorpay. An incomplete configuration blocks checkout. Live subscription keys are intentionally disabled while webhook and cancellation work is pending.
+## How the server keeps track
 
-If a paid invoice takes time to appear, keep the page open and use **Check payment**. The retry information lives in this tab. Closing it before confirmation will need webhook reconciliation. A failed reservation can take two minutes to clear. Unused new checkout links are configured to expire after one day.
+- **monthly_subscriptions** records the account, price, plan, cycles, status and dates. A unique open record prevents two checkouts at once. Interrupted checkout reservations time out after two minutes. Unused Razorpay checkout links are set to expire after one day.
+- **monthly_charges** stores the payment ID, billing dates and balance change. Checkout and webhook confirmation use the same database function. A second confirmation cannot award credits twice.
+- **monthly_events** records processed [Razorpay events](https://razorpay.com/docs/webhooks/subscriptions/). The webhook verifies the raw body using a [separate secret](https://razorpay.com/docs/webhooks/validate-test/). It checks the current provider status and [invoice](https://razorpay.com/docs/api/payments/subscriptions/fetch-invoices/) so late notifications do not replace newer information.
+- The daily job checks pending and expired periods. Upload, retry and research requests also recheck an expired paid balance. When payment status is unclear, the operation asks the user to retry. Monitor failures in the deployment logs.
 
-## Local database work
+## Offline checks
 
-The separate [migration](../supabase/monthly_billing.sql) creates three server-only tables. No existing account is enrolled.
-
-- **monthly_subscriptions** links one open subscription per account to its plan, price in paise, cycle count, status and paid dates. The provider status and the paid end date are separate so cancellation can preserve access.
-- **monthly_charges** records each payment, billing period and balance before and after payment. The first payment and every paid renewal add 50 credits. A balance of 7 becomes 57. The same payment cannot award credits again.
-- **monthly_events** stores processed event IDs for the future webhook handler. A failed payment must never call apply_monthly_charge.
-
-The server must verify each payment before calling apply_monthly_charge. It must check for missed payments before calling expire_monthly_access. A delayed expiry check cannot undo a newer paid period. The proposed expiry rule spends Premium credits first and keeps only unspent Free credits after paid access ends. Confirm this rule before launch.
-
-For a disposable empty PostgreSQL database only, run `psql -X -v ON_ERROR_STOP=1 -d researchai_disposable -f test-documents/monthly-billing.sql` with permission to create roles. The test includes the migration and leaves test roles and tables behind. Never use it on an existing project.
-
-## What needs to change
-
-- **Price** — One-time checkout reads NEXT_PUBLIC_PREMIUM_PRICE_PAISE, defaulting to 100 paise. Monthly checkout checks the displayed price and cycle count again before opening Razorpay.
-- **Credits** — The old order records 40 credits added, but verification sets the balance to 50 regardless of prior usage. Use the new monthly credit function when subscription checkout is connected.
-- **Payment confirmation** — Monthly checkout checks the [subscription invoice](https://razorpay.com/docs/api/payments/subscriptions/fetch-invoices/) and calls apply_monthly_charge. The existing webhook still handles one-time orders only. Future renewal events must use the same monthly function to avoid adding credits twice.
-- **Account deletion** — Deleting a profile removes local transactions. Confirm autopay has stopped before deleting the link to Razorpay.
-
-## Implementation order
-
-1. The separate SQL migration is ready for review. Check the live schema and permissions in the final setup phase. Keep existing orders and Premium accounts intact.
-2. The server creates a [monthly subscription](https://razorpay.com/docs/api/payments/subscriptions/create-subscription/) and saves its owner, plan ID and subscription ID. Reopening checkout reuses a pending subscription. The webhook will sync provider status.
-3. Use [subscription checkout](https://razorpay.com/docs/payments/subscriptions/integration-guide/) and verify the returned payment against the saved subscription and signed-in owner. Confirm the correct plan, amount, currency and successful charge before granting access. Authorisation alone can be for a smaller amount.
-4. Use a separate RAZORPAY_WEBHOOK_SECRET for [webhook validation](https://razorpay.com/docs/webhooks/validate-test/). Handle repeated and delayed [subscription events](https://razorpay.com/docs/webhooks/subscriptions/) without resetting spent credits. A failed renewal grants no new period. Keep access until the paid end date and reconcile missed events before downgrading.
-5. Add [end-of-cycle cancellation](https://razorpay.com/docs/api/payments/subscriptions/cancel-subscription/). Show the paid-through date, stop renewal and keep Premium through that date. Cancellation should not trigger a refund. Preserve saved documents and reports after downgrade.
-
-## Owner steps when ready
-
-1. Decide the monthly price, number of billing cycles, expiry policy and treatment of existing one-time Premium accounts.
-2. In Razorpay Test Mode, create the monthly plan and keep its ID. Enter credentials only in the project environment. Keep secrets out of chat and Git.
-3. During final setup, apply the reviewed migration and configure the test webhook and server settings with guidance.
-4. Test checkout, closing the browser, duplicate confirmations, renewal, failed payment, recovery, cancellation, expiry and account deletion before enabling live billing.
+Run `npm test`. For an empty disposable PostgreSQL instance only, run `psql -X -v ON_ERROR_STOP=1 -d researchai_disposable -f test-documents/monthly-billing.sql` with permission to create roles. This test creates example roles and tables. Never run this test on Supabase.

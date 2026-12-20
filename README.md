@@ -1,136 +1,23 @@
-# 🧠 AI Research Assistant SaaS
+# ResearchAI
 
-A production-grade AI SaaS application built with **Next.js 14**, **Supabase**, and **Google Gemini**.
+Upload a text-based PDF, TXT or Markdown paper and ask a focused question or generate a research report. The app finds relevant passages and checks quotations and numbers before displaying citations. History keeps previous results, TXT and JSON downloads. Readers can rate answers and send suggestions.
 
-Upload documents → Ask research questions → Get structured AI reports with citations.
+## Start locally
 
----
+1. Use Node.js 22 and run `npm ci`.
+2. For a new checkout, copy [the blank template](.env.template) to `.env.local`. Keep any working local configuration. Keep secrets outside Git.
+3. For a new Supabase project only, apply [the base schema](supabase/SUPABASE_SETUP.sql). The existing ResearchAI database already has the base schema.
+4. Run `npm run release:sql` and review the generated `supabase/release.sql` before applying it once. This adds billing, feedback and profile permissions. Existing projects need only this update. See the [release checklist](Project%20understanding/deployment.md).
+5. Run `npm run dev` and open [localhost](http://localhost:3000). Use [the sample paper](test-documents/sample-research-paper.txt) for a first test.
 
-## 🚀 Quick Start (5 steps)
+## How it works
 
-```bash
-# 1. Install dependencies
-npm install
+Next.js serves the pages and API. Supabase handles login, private document storage, PostgreSQL and vector search. Gemini produces 768-dimensional embeddings. The app retrieves up to five passages, then asks Gemini or the Groq fallback for an answer. Check important claims against the original paper. Scanned PDFs need a text layer.
 
-# 2. Copy the env template
-cp .env.local .env.local.real   # rename to .env.local after filling
+Free accounts start with 10 credits and can keep one document up to 5 MB. Premium allows three documents up to 20 MB each. A successful research request costs one credit. The default one-time checkout brings a Free balance up to 50. Optional monthly subscriptions add 50 credits per paid period. See [billing](Project%20understanding/monthly-billing.md).
 
-# 3. Fill in .env.local with your API keys (see SETUP_GUIDE.md)
+## Verification
 
-# 4. Run the SQL in supabase/SUPABASE_SETUP.sql in your Supabase SQL Editor
+Run `npm test`, `npx tsc --noEmit`, `npx next lint` and `npm run build`. The Node tests use fixed provider responses. The PostgreSQL tests in [monthly-billing.sql](test-documents/monthly-billing.sql) require an empty disposable database. Never run the test SQL on a project database.
 
-# 5. Start the app
-npm run dev
-```
-
-Open → **http://localhost:3000**
-
----
-
-## 📁 Project Structure
-
-```
-ai-research-saas/
-│
-├── 📄 .env.local                     ← YOUR API KEYS GO HERE
-├── 📄 SETUP_GUIDE.md                 ← Step-by-step setup instructions
-│
-├── supabase/
-│   └── SUPABASE_SETUP.sql            ← Run this once in Supabase SQL Editor
-│
-├── app/
-│   ├── page.tsx                      ← Landing page (/)
-│   ├── login/page.tsx                ← Sign in (/login)
-│   ├── signup/page.tsx               ← Register (/signup)
-│   ├── reset-password/page.tsx       ← Password reset (/reset-password)
-│   ├── auth/callback/route.ts        ← Supabase email redirect handler
-│   │
-│   ├── (dashboard)/                  ← Protected pages (require login)
-│   │   ├── layout.tsx                ← Shared sidebar + auth check
-│   │   ├── dashboard/page.tsx        ← Home dashboard (/dashboard)
-│   │   ├── documents/                ← Upload + research (/documents)
-│   │   ├── history/                  ← Query history (/history)
-│   │   ├── settings/                 ← Account settings (/settings)
-│   │   └── upgrade/                  ← Premium plan (/upgrade)
-│   │
-│   └── api/
-│       ├── documents/upload/         ← POST: upload & index a document
-│       ├── documents/list/           ← GET: list docs  DELETE: remove doc
-│       ├── queries/generate/         ← POST: run RAG pipeline
-│       ├── queries/history/          ← GET: past queries
-│       ├── queries/export/           ← GET: download report (.json/.txt)
-│       ├── payment/create-order/     ← POST: create Razorpay order
-│       ├── payment/verify/           ← POST: verify payment + upgrade
-│       ├── user/profile/             ← GET/PATCH/DELETE: profile
-│       ├── webhook/                  ← POST: Razorpay webhook
-│       └── admin/reset-credits/      ← POST: dev-only credit reset
-│
-├── components/dashboard/
-│   ├── Sidebar.tsx                   ← Navigation sidebar
-│   └── ResearchPanel.tsx             ← Query input + result display
-│
-├── lib/
-│   ├── ai/
-│   │   ├── embeddings.ts             ← HuggingFace API (384-dim vectors)
-│   │   ├── chunker.ts                ← Split text into overlapping chunks
-│   │   ├── document-processor.ts    ← Extract text from PDF/TXT/MD
-│   │   ├── llm.ts                    ← Gemini + Groq API calls
-│   │   └── rag-pipeline.ts           ← Full RAG orchestration
-│   └── supabase/
-│       ├── client.ts                 ← Browser Supabase client
-│       ├── server.ts                 ← Server + Admin Supabase clients
-│       └── middleware.ts             ← Auth session management
-│
-├── types/index.ts                    ← All TypeScript types
-├── hooks/useProfile.ts               ← Client-side profile hook
-└── middleware.ts                     ← Route protection
-```
-
----
-
-## 🔑 API Keys Needed (all FREE)
-
-| Service | Purpose | Get it at |
-|---------|---------|-----------|
-| Supabase | Database + Auth | supabase.com |
-| Google Gemini | LLM (AI reports) | aistudio.google.com/app/apikey |
-| HuggingFace | Text embeddings | huggingface.co/settings/tokens |
-| Groq | LLM fallback | console.groq.com |
-| Razorpay | Test payments | razorpay.com |
-
----
-
-## 🏗 How RAG Works
-
-```
-User Query
-    ↓
-Generate query embedding (HuggingFace all-MiniLM-L6-v2)
-    ↓
-pgvector similarity search → top-5 relevant chunks
-    ↓
-Build context prompt with retrieved chunks
-    ↓
-Gemini 1.5 Flash/Pro generates structured JSON report
-    ↓
-Return: topic, summary, key points, insights, citations, confidence score
-```
-
----
-
-## 💳 Test Payment
-
-Use these Razorpay test credentials:
-- **Card**: `4111 1111 1111 1111`
-- **Expiry**: Any future date
-- **CVV**: Any 3 digits  
-- **OTP**: `1234`
-
----
-
-## 🚢 Deploy to Vercel
-
-```bash
-npx vercel
-# Add all environment variables in Vercel dashboard
-```
+The [project guide](Project%20understanding/README.md) explains each screen and helper. The [release checklist](Project%20understanding/deployment.md) covers Supabase, Razorpay, Vercel and live smoke tests. The older guides in test-documents describe previous versions.

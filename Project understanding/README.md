@@ -21,11 +21,13 @@ Generate Insights also copies the paper's reference list from the saved text. Op
 
 Both AI answers use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
 
-**Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium allows three files up to 20 MB each.
+**Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium allows three files up to 20 MB each. The dashboard and sidebar show the full Premium balance even when it exceeds 50.
 
 **Billing today** — The default one-time upgrade sets the balance to 50. Checkout displays the configured price. See the [monthly billing plan](monthly-billing.md) for test settings and owner steps.
 
-**Monthly checkout** — Disabled by default and limited to Razorpay Test Mode. The first verified paid month adds 50 credits, so 7 becomes 57. Automatic renewal processing and cancellation are still pending.
+**Monthly checkout** — Off by default. Each verified paid month adds 50 credits, so 7 becomes 57. In Settings, check billing history and stop future payments. The current paid period remains available. See the [release checklist](deployment.md) before publishing.
+
+**Feedback** — Choose Yes or No below a report, optionally add a comment and save. The same rating can be edited in History. Send general suggestions in Settings. Only the configured administrator can review them. Feedback never retrains a model.
 
 ## Long papers
 
@@ -46,7 +48,8 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | dashboard/page.tsx | DashboardPage shows credit usage, files, recent questions and confidence scores. |
 | documents/page.tsx | Page loads your files and plan limits without downloading every paper's text. |
 | history/page.tsx | Page loads your profile and recent queries together. It checks for an extra row to see whether older queries are available. |
-| settings/page.tsx | Page loads your account and recent payments. |
+| settings/page.tsx | Page loads your account. billingFor finds only your monthly plan and combines its payments with older purchases. |
+| admin/feedback/page.tsx | Page checks the configured administrator ID and shows 25 ratings and suggestions per page. It leaves out user identities, papers and answers. |
 | upgrade/page.tsx | Page loads your plan, checkout mode and price. It hides monthly checkout when Razorpay cannot confirm the offer. |
 | dashboard, documents, history, settings and upgrade / loading.tsx | Each Loading function shows PageSkeleton while data arrives. Otherwise the wait has no placeholder. |
 | error.tsx, not-found.tsx | Error offers recovery when a screen fails. NotFound handles missing addresses. |
@@ -64,7 +67,8 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | ResultView.tsx, ResultView.module.css | ResultView displays both new and saved results. The section buttons organize reports and copy puts text on the clipboard. The CSS sets the layout, spacing and keyboard focus styles. |
 | HistoryView.tsx | HistoryView searches, filters and opens saved answers. loadOlder adds earlier queries without repeating IDs or clearing filters. |
 | ExportButtons.tsx | ExportButtons offers TXT and JSON. download checks the response before saving a file so errors appear on screen. |
-| SettingsView.tsx | SettingsView shows your profile and payments. saveName, changePw and deleteAccount handle the three account actions. |
+| SettingsView.tsx | SettingsView shows your profile, payments and suggestions. cancel asks for confirmation before stopping autopay. saveName, changePw and deleteAccount handle account changes. |
+| FeedbackForm.tsx | FeedbackForm reads a saved rating when a result opens. submit saves a new or edited rating, or a general suggestion from Settings. |
 | UpgradeView.tsx | UpgradeView compares plans. feat draws each benefit. handleUpgrade opens Razorpay. confirmPayment lets you retry confirmation without paying again. ondismiss releases the button when checkout closes. |
 
 ## Behind the screens
@@ -83,12 +87,16 @@ These routes live in `app/api/`. GET reads, POST starts an action, PATCH edits a
 | lib/report-text.ts | reportText builds the saved sections for TXT and insights Copy. Sharing this function keeps both versions consistent. |
 | user/profile/route.ts | GET reads your account, PATCH edits the name and DELETE stops before removing the login if the profile cannot be deleted, including during an open subscription. |
 | payment/subscription/route.ts | POST checks your login and starts or confirms a monthly checkout. A pending response means the payment has not been confirmed. |
-| lib/monthly-checkout.ts | monthlyEnabled selects the checkout mode. credentials checks test settings. razorpay calls the provider. monthlyOffer checks price and frequency. startCheckout reserves or reuses a subscription. verifyCheckout checks the signature, payment and invoice before requesting credits. CheckoutError supplies safe messages for the screen. |
+| lib/monthly-checkout.ts | monthlyEnabled selects the mode. credentials checks the keys and live opt-in. razorpay calls the provider. monthlyOffer checks price and frequency. startCheckout reserves or reuses checkout. verifyCheckout checks the signature. matchesSubscription, currentInvoice and paidInvoice check the plan, paid period and captured amount. CheckoutError supplies messages for the screen. |
 | test-documents/checkout.test.cjs | fixture supplies fake Razorpay and database replies. Run npm test to check price changes, checkout reuse and payment confirmation offline. |
-| payment/create-order/route.ts | POST creates a one-time Razorpay order and attempts to save the purchase. It currently ignores save errors. |
-| payment/verify/route.ts | POST checks the checkout signature, updates the order and separately sets Premium and 50 credits. |
-| webhook/route.ts | POST handles payment.captured if checkout closes. It can overlap with checkout verification and currently uses the API secret. |
-| admin/reset-credits/route.ts | POST is a developer tool for resetting test balances. Normal research does not need it. |
+| payment/create-order/route.ts | POST checks the configured one-time price and saves the order before opening checkout. |
+| payment/verify/route.ts, lib/one-time-payment.ts | POST verifies the signature and captured payment. confirmOrder checks the owner, amount and currency before the database grants Premium once. |
+| payment/cancel/route.ts | POST uses the signed-in account to request cancellation. It does not accept another account's subscription ID. |
+| webhook/route.ts | POST verifies the separate webhook signature, then processes one-time payments or subscription events even if checkout closes. |
+| lib/monthly-events.ts | handleSubscriptionEvent skips duplicate notifications. syncSubscription checks the current status and paid invoice. checkDueAccess checks an ended paid period before paid work. cancelAutopay stops renewal while keeping paid time. |
+| billing/reconcile/route.ts, vercel.json | The scheduled GET checks for missed changes and expires unfinished checkout reservations. A private scheduler secret protects the job. |
+| feedback/route.ts | GET reads your own rating. POST checks the report belongs to you before saving a rating. Suggestions have no report attached. |
+| admin/reset-credits/route.ts | POST resets test balances only in development with the configured secret. It is disabled in production. |
 
 ## How a paper becomes an answer
 
@@ -134,7 +142,12 @@ These files are in `lib/ai/`.
 | README.md, test-documents/SETUP_GUIDE.md, HOW_TO_RUN.md, CHANGES_NEEDED.md | Setup and older project notes. Check them against current code before following old instructions. |
 | test-documents/sample-research-paper.txt | Practice file for testing upload, search and answers without using personal research. |
 | test-documents/research.test.cjs | Run `npm test` with Node 20 or newer. The ask helper uses fixed AI replies to check prompts, section selection and citations. The tests also check figures, tables and references. |
-| supabase/monthly_billing.sql | Stores subscriptions, paid periods and webhook event IDs. apply_monthly_charge saves a verified payment and adds 50 credits together, once per period. expire_monthly_access checks the paid end date before returning an account to Free. Neither function runs automatically. |
+| supabase/monthly_billing.sql | sync_monthly_subscription saves events and plan changes together. apply_monthly_charge adds 50 credits once per paid period. expire_monthly_access checks the end date before returning an account to Free. |
+| supabase/profile_permissions.sql | Restricts direct profile edits to the display name. one_time_checkout_ready checks the payment function is installed before a user pays. confirm_one_time_order saves the payment and updates Premium together. |
+| supabase/feedback.sql | Stores suggestions and one editable rating per user and report. Only the server accesses these rows. |
+| scripts/release-sql.cjs | Combines the three new SQL files into one local release.sql file so the database update succeeds or rolls back together. |
+| test-documents/release.test.cjs | load runs modules with local substitutes. setup supplies fake accounts and provider data. webhook builds signed sample events for offline tests. |
+| .env.template | Lists the configuration names for a new deployment. Keep real values outside Git. |
 | test-documents/monthly-billing.sql | Creates fake accounts in an empty test database and checks renewals, rollover, duplicate payments, cancellation and expiry. Never run this test on Supabase. |
 
 **Checking numbers in quotes** — Both custom answers and insights use quotePassage in grounded-report.ts. It checks where a quote starts and ends so that 5.5% cannot be taken from 15.5%. If a later passage contains the complete value, that passage can still support the quote.

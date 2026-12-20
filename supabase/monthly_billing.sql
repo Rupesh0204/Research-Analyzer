@@ -12,6 +12,7 @@ create table public.monthly_subscriptions (
     ('created','authenticated','active','pending','halted','paused','cancelled','completed','expired')),
   cancel_at_cycle_end boolean not null default false,
   created_at timestamptz not null default now(),
+  checked_at timestamptz,
   first_paid_at timestamptz,
   paid_until timestamptz,
   free_credits integer check (free_credits >= 0),
@@ -84,7 +85,7 @@ begin
     raise exception 'Payment is already linked to another billing period';
   end if;
 
-  if sub.closed_at is not null or sub.status in ('cancelled','expired')
+  if sub.closed_at is not null or sub.status = 'expired'
      or p_period_start is null or p_period_end is null
      or not (p_period_start <= now() and now() < p_period_end)
      or p_period_start < sub.paid_until then
@@ -141,9 +142,47 @@ begin
 end;
 $$;
 
-revoke execute on function public.apply_monthly_charge(text,uuid,text,text,integer,text,timestamptz,timestamptz),
+-- Record the event, charge and access change together. Retries after a failed
+-- transaction can safely process the same event again.
+create function public.sync_monthly_subscription(
+  p_subscription_id text, p_status text, p_checked_at timestamptz,
+  p_event jsonb, p_charge jsonb
+) returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  sub public.monthly_subscriptions%rowtype;
+begin
+  select * into strict sub from public.monthly_subscriptions
+    where subscription_id = p_subscription_id for update;
+  if sub.closed_at is not null then return 'closed'; end if;
+  if p_event is not null then
+    insert into public.monthly_events(event_id, subscription_id, event_type, occurred_at)
+      values (p_event->>'id', p_subscription_id, p_event->>'type', (p_event->>'at')::timestamptz)
+      on conflict (event_id) do nothing;
+    if not found then return 'duplicate'; end if;
+  end if;
+  if sub.checked_at > p_checked_at then return 'superseded'; end if;
+
+  if p_charge is not null then
+    perform public.apply_monthly_charge(
+      sub.subscription_id, sub.user_id, sub.plan_id, p_charge->>'payment_id',
+      (p_charge->>'amount')::integer, p_charge->>'currency',
+      (p_charge->>'starts')::timestamptz, (p_charge->>'ends')::timestamptz
+    );
+  end if;
+  update public.monthly_subscriptions set status = p_status, checked_at = p_checked_at
+    where subscription_id = p_subscription_id;
+  if p_charge is null then
+    perform public.expire_monthly_access(p_subscription_id, sub.paid_until);
+  end if;
+  return 'synced';
+end;
+$$;
+
+revoke execute on function public.sync_monthly_subscription(text,text,timestamptz,jsonb,jsonb),
+  public.apply_monthly_charge(text,uuid,text,text,integer,text,timestamptz,timestamptz),
   public.expire_monthly_access(text,timestamptz) from public, anon, authenticated;
-grant execute on function public.apply_monthly_charge(text,uuid,text,text,integer,text,timestamptz,timestamptz),
+grant execute on function public.sync_monthly_subscription(text,text,timestamptz,jsonb,jsonb),
+  public.apply_monthly_charge(text,uuid,text,text,integer,text,timestamptz,timestamptz),
   public.expire_monthly_access(text,timestamptz) to service_role;
 
 commit;

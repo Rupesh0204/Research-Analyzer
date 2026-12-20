@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
+import Link from 'next/link'
 import type { Offer } from '@/lib/monthly-checkout'
 
 declare global { interface Window { Razorpay: any } }
@@ -96,6 +97,7 @@ export default function UpgradeView({ profile, monthly, offer, oneTimeAmount, te
       </h1>
       <p style={{ color: '#9898a0', fontSize: 13, marginBottom: 24 }}>
         {profile.plan === 'premium' ? 'Full access to all features' : 'Get more credits and upload more documents'}
+        {monthly && <> · <Link style={{ color: '#fbbf24' }} href="/settings">Manage billing</Link></>}
       </p>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(245px, 100%), 1fr))', gap: 16, marginBottom: 20 }}>

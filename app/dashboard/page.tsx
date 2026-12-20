@@ -20,7 +20,7 @@ export default async function DashboardPage() {
 
   const maxDocs = profile.plan === 'premium' ? 3 : 1
   const maxCred = profile.plan === 'premium' ? 50 : 10
-  const credPct = Math.round((profile.credits / maxCred) * 100)
+  const credPct = Math.min(100, Math.round((profile.credits / maxCred) * 100))
   const readyDocs = (docs || []).filter((d: any) => d.status === 'ready').length
   const doneQ = (queries || []).filter((q: any) => q.status === 'completed')
   const avgConf = doneQ.length > 0
@@ -40,7 +40,7 @@ export default async function DashboardPage() {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 24 }}>
           {[
-            { label: 'Credits Left', value: profile.credits, sub: `${credPct}% of ${maxCred}`, color: credPct <= 20 ? '#ef4444' : '#f59e0b' },
+            { label: 'Credits Left', value: profile.credits, sub: profile.plan === 'premium' ? 'Available balance' : `${credPct}% of ${maxCred}`, color: credPct <= 20 ? '#ef4444' : '#f59e0b' },
             { label: 'Documents', value: `${readyDocs}/${maxDocs}`, sub: 'indexed', color: '#f1f1f3' },
             { label: 'Total Queries', value: profile.total_queries, sub: 'all time', color: '#f1f1f3' },
             { label: 'Avg Confidence', value: avgConf > 0 ? `${avgConf}%` : '—', sub: avgConf > 0 ? 'across queries' : 'run a query', color: avgConf >= 75 ? '#22c55e' : avgConf > 0 ? '#f59e0b' : '#606068' },
@@ -57,7 +57,7 @@ export default async function DashboardPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <span style={{ fontWeight: 600, fontSize: 14 }}>Credit Usage</span>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: '#9898a0', fontFamily: 'monospace' }}>{profile.credits}/{maxCred} remaining</span>
+              <span style={{ fontSize: 12, color: '#9898a0', fontFamily: 'monospace' }}>{profile.credits}{profile.plan === 'free' && '/' + maxCred} remaining</span>
               {profile.plan === 'free' && <Link href="/upgrade" style={{ fontSize: 12, fontWeight: 700, background: '#f59e0b', color: '#000', padding: '4px 12px', borderRadius: 99 }}>Upgrade →</Link>}
             </div>
           </div>
@@ -121,7 +121,7 @@ export default async function DashboardPage() {
                   {profile.plan.toUpperCase()}
                 </span>
               </div>
-              {(profile.plan === 'premium' ? ['50 credits','3 documents','AI analysis','Export reports'] : ['10 credits','1 document','AI analysis','Basic reports']).map(f => (
+              {(profile.plan === 'premium' ? [profile.credits + ' credits available','3 documents','AI analysis','Export reports'] : ['10 credits','1 document','AI analysis','Basic reports']).map(f => (
                 <div key={f} style={{ fontSize: 13, color: '#9898a0', padding: '3px 0', display: 'flex', gap: 8 }}><span style={{ color: '#f59e0b' }}>✓</span>{f}</div>
               ))}
               {profile.plan === 'free' && <Link href="/upgrade" style={{ display: 'block', textAlign: 'center', padding: '9px', background: '#f59e0b', color: '#000', borderRadius: 8, fontWeight: 700, fontSize: 13, marginTop: 14 }}>Upgrade to Premium →</Link>}

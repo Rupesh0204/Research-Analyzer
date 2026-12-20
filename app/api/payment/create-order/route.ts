@@ -26,7 +26,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Already on premium plan' }, { status: 400 })
     }
 
-    const amount = parseInt(process.env.NEXT_PUBLIC_PREMIUM_PRICE_PAISE || '100')
+    const amount = Number(process.env.NEXT_PUBLIC_PREMIUM_PRICE_PAISE || '100')
+    if (!profile || !Number.isSafeInteger(amount) || amount < 100) {
+      return NextResponse.json({ error: 'Checkout unavailable' }, { status: 503 })
+    }
 
     // Create Razorpay order
     const razorpayKeyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID
@@ -34,6 +37,13 @@ export async function POST(request: NextRequest) {
 
     if (!razorpayKeyId || !razorpaySecret) {
       return NextResponse.json({ error: 'Payment gateway not configured' }, { status: 500 })
+    }
+
+    // Do not accept a payment on a deployment missing the confirmation function.
+    const adminSupabase = createAdminSupabase()
+    const readiness = await adminSupabase.rpc('one_time_checkout_ready')
+    if (readiness.error || readiness.data !== true) {
+      return NextResponse.json({ error: 'Payment setup is incomplete.' }, { status: 503 })
     }
 
     // Call Razorpay API to create order
@@ -57,23 +67,22 @@ export async function POST(request: NextRequest) {
     })
 
     if (!rzpResponse.ok) {
-      const err = await rzpResponse.text()
-      throw new Error(`Razorpay order creation failed: ${err}`)
+      throw new Error('Order creation failed')
     }
 
     const order = await rzpResponse.json()
 
     // Save transaction in DB
-    const adminSupabase = createAdminSupabase()
-    await adminSupabase.from('transactions').insert({
+    const { error: saveError } = await adminSupabase.from('transactions').insert({
       user_id: user.id,
       razorpay_order_id: order.id,
       amount,
       currency: 'INR',
       status: 'created',
       plan_upgraded_to: 'premium',
-      credits_added: 40, // 50 - 10 (difference)
+      credits_added: 0,
     })
+    if (saveError) throw saveError
 
     return NextResponse.json({
       order_id: order.id,
@@ -81,10 +90,9 @@ export async function POST(request: NextRequest) {
       currency: 'INR',
       key_id: razorpayKeyId,
     })
-  } catch (error) {
-    console.error('Create order error:', error)
+  } catch {
     return NextResponse.json({
-      error: error instanceof Error ? error.message : 'Failed to create payment order',
+      error: 'Failed to create payment order',
     }, { status: 500 })
   }
 }

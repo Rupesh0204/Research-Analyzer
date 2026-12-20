@@ -2,6 +2,39 @@
 -- Run after the base schema. Do not include this in the current billing release.
 begin;
 
+-- Only accept a clean first install or a previous ResearchAI workspace.
+-- Never apply grants or policies to unrelated tables with the same names.
+do $$
+declare
+  folders regclass := to_regclass('public.projects');
+  rooms regclass := to_regclass('public.chats');
+  links integer;
+begin
+  if current_setting('server_version_num')::integer < 150000 then
+    raise exception 'Workspace requires PostgreSQL 15 or later';
+  end if;
+  select count(*) into links from information_schema.columns
+    where table_schema = 'public' and table_name in ('documents','research_queries')
+      and column_name = 'chat_id';
+  if folders is null and rooms is null and links = 0 then
+    if exists (select 1 from public.research_queries q join public.documents d on d.id = q.document_id
+      where d.user_id is distinct from q.user_id) then
+      raise exception 'Review question and document ownership before importing chats.';
+    end if;
+    return;
+  end if;
+  if links <> 2 or folders is null or rooms is null
+     or not exists (select 1 from pg_constraint where conrelid = 'public.documents'::regclass
+       and conname = 'documents_chat_owner_fk' and confrelid = rooms and contype = 'f')
+     or not exists (select 1 from pg_constraint where conrelid = 'public.research_queries'::regclass
+       and conname = 'queries_chat_owner_fk' and confrelid = rooms and contype = 'f')
+     or not exists (select 1 from pg_constraint where conrelid = rooms
+       and confrelid = folders and contype = 'f') then
+    raise exception 'Workspace schema conflict. Check existing projects, chats and chat_id columns before continuing.';
+  end if;
+end;
+$$;
+
 create table if not exists public.projects (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,

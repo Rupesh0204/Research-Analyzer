@@ -94,3 +94,22 @@ Both plans can search completed answers for free. The sidebar still searches cha
 | app/api/workspace/[resource]/route.ts | Returns searchable fields or a single full answer. Both requests check the signed-in user and chat. Search words stay in the browser. |
 | components/workspace/Workspace.module.css | Keeps the close button visible while scrolling and lets search controls wrap on small screens. |
 | test-documents/release.test.cjs | Checks search terms, filters, older pages, duplicate entries, cancellation and user and chat restrictions. |
+
+## Phase 6 migration rehearsal and review
+
+The rehearsal used disposable local PostgreSQL databases with sample accounts. It did not connect to Supabase, Vercel, storage or an AI provider. Keep WORKSPACE_ENABLED unset or false until the live migration has been reviewed and verified. Phase 7 and CI/CD are on hold.
+
+| File | What it does and why |
+|---|---|
+| supabase/workspace_check.sql | A read-only query reports the workspace state, account count, total credits, document count, questions, saved results and mismatched owners. It returns no paper text or account names. |
+| supabase/workspace.sql | Checks the PostgreSQL version and existing table names before applying changes. Stops on an unrecognized partial installation or conflicting ownership during import. |
+| test-documents/workspace.sql | Uses sample accounts to test imports, file limits, ownership, downgrades and saved answers after deleting a paper or chat. Never run this fixture on Supabase. |
+| test-documents/workspace-rehearsal.cjs | rehearse runs the fixture and a second test using the three base table definitions from SUPABASE_SETUP.sql. state reads the check, snapshot compares original rows and expectStop confirms conflicts stop the migration. Run locally with `node test-documents/workspace-rehearsal.cjs` when the optional test package `@electric-sql/pglite@0.3.14` is available to Node. The app does not depend on this package. |
+
+### Owner checklist for a later rollout
+
+1. Review and back up the existing database. Use a quiet period so normal account activity does not change totals during the checks.
+2. Run [workspace_check.sql](../supabase/workspace_check.sql) in the existing project's SQL Editor and save the results. A first installation should show `not_installed` and zero ownership mismatches. If already `installed`, verify the existing setup first. Stop for review on any other state, mismatch or error.
+3. After approval, run only [workspace.sql](../supabase/workspace.sql) for the workspace change. Leave billing, base setup and test scripts alone.
+4. Repeat the read-only check. Expect `installed`, unchanged totals and zero mismatches. These counts help spot problems but cannot prove that every live row is unchanged. Resolve unexpected differences before enabling the workspace.
+5. Once verified, enable WORKSPACE_ENABLED=true in the intended Vercel environment and redeploy the matching code. Check earlier documents, History, credits, Free and Premium limits, combined answers and chat search with test accounts. If the interface needs to be hidden again, disable the setting and redeploy. This keeps the migrated data in place.

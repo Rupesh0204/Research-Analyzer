@@ -1,6 +1,6 @@
 # ResearchAI in plain English
 
-**Workspace Phases 1–5 are ready locally.** The workspace stays off until the planned database migration. Free chats use one paper. Premium chats can combine up to three ready papers in one answer for one credit. Both plans support follow-ups and **Find** for searching saved answers in a chat. Open **Compare** in combined insights to review papers side by side at no extra cost. The [workspace guide](workspace.md) explains how to use these features.
+**Workspace Phases 1–6 are ready for review.** The migration was rehearsed locally with sample data. The live workspace stays off until the database rollout. Free chats use one paper. Premium chats can combine up to three ready papers in one answer for one credit. Both plans support follow-ups and **Find** for searching saved answers in a chat. Open **Compare** in combined insights to review papers side by side at no extra cost. The [workspace guide](workspace.md) covers the features and migration checks.
 
 Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choose how to explore it.
 

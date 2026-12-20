@@ -96,6 +96,38 @@ begin
 end;
 $$;
 reset role;
+-- Downgrading must keep all three existing papers but block further uploads.
+update profiles set plan='free' where plan='premium';
+set role service_role;
+do $$
+declare
+  p uuid := '00000000-0000-0000-0000-000000000002';
+  room uuid;
+  paper uuid;
+  saved jsonb;
+begin
+  select id,chat_id into strict paper,room from documents where user_id=p order by id limit 1;
+  assert (select count(*)=3 from documents where chat_id=room);
+  begin
+    insert into documents(user_id,chat_id) values(p,room);
+    assert false, 'Downgraded account added another paper';
+  exception when check_violation then assert sqlerrm='chat_file_limit'; end;
+  select jsonb_build_object('summary','Combined answer','papers',
+    jsonb_agg(jsonb_build_object('id',id,'title','Study') order by id))
+    into saved from documents where chat_id=room;
+  insert into research_queries(user_id,document_id,chat_id,query,result)
+    values(p,paper,room,'Compare papers',saved);
+  delete from documents where id=paper;
+  assert exists (select 1 from research_queries where user_id=p and chat_id=room
+    and document_id is null and result=saved);
+  delete from chats where id=room;
+  assert exists (select 1 from research_queries where user_id=p and chat_id is null and result=saved);
+  assert (select count(*)=2 from documents where user_id=p and chat_id is null);
+  assert (select credits=57 from profiles where id=p);
+  insert into chats(user_id,title) values(p,'Other account');
+end;
+$$;
+reset role;
 \ir ../supabase/workspace.sql
 set role authenticated;
 do $$

@@ -6,7 +6,7 @@ export default function DashLayout({ children, profile }: {
   profile: Profile
 }) {
   return (
-    <div style={{
+    <div className="dash-layout" style={{
       display: 'flex',
       minHeight: '100vh',
       background: '#0f0f11',

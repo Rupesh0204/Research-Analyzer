@@ -114,7 +114,7 @@ export default function DocumentsPage({ profile, initialDocs, maxDocs }: { profi
   const card: React.CSSProperties = { background: '#1a1a1d', border: '1px solid #2e2e34', borderRadius: 12 }
 
   return (
-    <div style={{ padding: 28, maxWidth: 1100, margin: '0 auto' }}>
+    <div className="research-page" style={{ maxWidth: 1100 }}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
         <div>
@@ -126,7 +126,7 @@ export default function DocumentsPage({ profile, initialDocs, maxDocs }: { profi
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20 }}>
+      <div className="document-grid">
         {/* LEFT: Upload + list */}
         <div>
           {/* Dropzone */}

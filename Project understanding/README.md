@@ -5,6 +5,8 @@ Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choos
 - **Generate Insights** creates an overview with a summary, main purpose, specific objectives, findings and possible interpretations. The app checks that each purpose and objective appears in the selected passages. If it cannot find a statement, it says so. Open **What will I get?** above the button to preview the sections for free.
 - **Custom Prompt** puts the direct answer first. You can ask for a number, one sentence or a list. Open **Supporting quotes** to check the source text. If no quote matches, new answers say the evidence could not be verified. This still counts as a completed request. Enter at least 10 characters and select **Ask Question**. A short Gemini request identifies up to three relevant sections, such as Methods and Results. This uses the existing AI quota and costs no extra app credit. If the request fails, the app checks keywords and still runs the usual search.
 
+Documents and History share one report view. **Overview** covers the summary, purpose, methods and limitations. **Findings** separates key results from interpretations. **Data & figures** contains measurements and captions. **Sources** collects citations, references and related papers. Sections appear when their content is available. Copy and downloads include the whole report regardless of which section is open.
+
 **Data insights** appears only when the saved text contains recognizable measurements or comparable table rows. It shows up to five original excerpts and three table comparisons. Open **View source rows** to check the figures. The app compares values in the same column with matching units. It makes no extra AI request and spends no extra credit.
 
 **Figure captions** lists the labels and descriptions found in the paper. Expand it to read them in document order. It appears only when a caption is recognized. The app extracts text only, so it cannot show the original images or read labels inside scans.
@@ -13,7 +15,7 @@ Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choos
 
 Generate Insights also copies the paper's reference list from the saved text. Open **References from the paper** to see it. These are the sources the authors listed. The separate Citations section supports the AI answer.
 
-**Checking a report** - Match the number after a statement to the quote under Citations. Passage numbers refer to the excerpts used for that answer, not PDF pages. New reports warn you if the app dropped a statement during its evidence checks. Older reports keep their original citations.
+**Checking a report** - Select a number in brackets to open the supporting quote beside a statement. Select it again to close the quote. Passage numbers refer to the excerpts used for that answer, not PDF pages. New reports warn you if the app dropped a statement during its evidence checks. Older reports keep their original citations.
 
 Both AI answers use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
 
@@ -50,9 +52,10 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | DashLayout.tsx, DashSidebar.tsx | DashLayout puts navigation beside each screen. DashSidebar shows links and credits. logout signs you out. |
 | PageSkeleton.tsx | PageSkeleton draws the temporary loading screen shared by five pages. |
 | DocumentsPage.tsx | DocumentsPage selects files. fmtBytes displays size and StatusDot shows readiness. onDrop uploads, retryDoc restarts failed processing and deleteDoc removes a file. |
-| ReportEvidence.tsx | ReportEvidence shows the method, limitations, warnings and numbered quotes in reports and History. Copy and downloads keep those numbers. |
+| ReportEvidence.tsx | CitedText opens a supporting quote next to a claim. ReportEvidence lists the numbered passages under Sources. |
 | CustomAnswer.tsx | CustomAnswer displays the answer and expandable quotes in Documents and History. Copy takes only the answer. Older answers keep their saved quotes. |
-| ResearchPanel.tsx | The expandable guide explains the report without contacting the AI. submit sends your choice. ResultView shows the response, ConfBar displays confidence and copy puts the text on your clipboard. |
+| ResearchPanel.tsx | The expandable guide explains the report without contacting the AI. submit sends your choice. New results receive focus so you can start reading immediately. |
+| ResultView.tsx, ResultView.module.css | ResultView displays both new and saved results. The section buttons organize reports and copy puts text on the clipboard. The CSS sets the layout, spacing and keyboard focus styles. |
 | HistoryView.tsx | HistoryView filters and expands earlier answers. dlExport downloads JSON or text so you can keep a copy. |
 | SettingsView.tsx | SettingsView shows your profile and payments. saveName, changePw and deleteAccount handle the three account actions. |
 | UpgradeView.tsx | UpgradeView compares plans. feat draws each benefit. handleUpgrade opens Razorpay, handler verifies payment and ondismiss releases the button when checkout closes. |

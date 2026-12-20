@@ -1,4 +1,5 @@
 // GET /api/queries/export?id=<query_id>&format=json|txt
+import { figureLines } from '@/lib/figure-lines'
 import { dataInsightLines } from '@/lib/data-insight-lines'
 import { referenceText } from '@/lib/reference-text'
 import { aimSections } from '@/lib/aim-sections'
@@ -71,6 +72,9 @@ export async function GET(request: NextRequest) {
 
     const dataLines = dataInsightLines(result)
     if (dataLines.length) lines.push('', ...dataLines)
+
+    const figures = figureLines(result)
+    if (figures.length) lines.push('', ...figures)
 
     const references = referenceText(result)
     if (references) lines.push('', 'REFERENCES FROM THE PAPER', '-'.repeat(40), references)

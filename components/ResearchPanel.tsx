@@ -1,6 +1,8 @@
 'use client'
 import DataInsightsView from '@/components/DataInsightsView'
+import FigureList from '@/components/FigureList'
 import PaperReferences from '@/components/PaperReferences'
+import { figureLines } from '@/lib/figure-lines'
 import { dataInsightLines } from '@/lib/data-insight-lines'
 import { referenceText } from '@/lib/reference-text'
 import { aimSections } from '@/lib/aim-sections'
@@ -37,6 +39,7 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
       `Key Points:\n${result.key_points.map((p, i) => `${i + 1}. ${p}`).join('\n')}`,
       `Insights:\n${result.insights.map(i => `\u2022 ${i}`).join('\n')}`,
       ...dataInsightLines(result),
+      ...figureLines(result),
       ...(references ? ['References from the paper\n' + references] : []),
       `Confidence: ${Math.round(result.confidence_score * 100)}%`,
     ].join('\n\n')
@@ -125,6 +128,7 @@ function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: s
       )}
 
       <DataInsightsView result={result} />
+      <FigureList result={result} />
       <PaperReferences result={result} />
 
       {result.limitations && (
@@ -212,6 +216,7 @@ export default function ResearchPanel({ doc, profile }: { doc: Doc; profile: Pro
               <li><strong>Key findings</strong> highlight the results the authors report.</li>
               <li><strong>Insights</strong> suggest what those findings could mean.</li>
               <li><strong>Data insights</strong> highlight reported measurements and compare readable table columns when available.</li>
+              <li><strong>Figure captions</strong> list figure numbers and descriptions found in the document text.</li>
               <li><strong>References</strong> show the bibliography copied from the paper when available.</li>
               <li><strong>Citations</strong> point to supporting text when available.</li>
             </ul>

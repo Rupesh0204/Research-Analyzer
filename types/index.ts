@@ -83,7 +83,13 @@ export interface DataInsights {
   tables: { comparisons: string[]; source: string }[]
 }
 
+export interface PaperFigure {
+  label: string
+  caption: string
+}
+
 export interface ResearchResult {
+  figures?: PaperFigure[]
   data_insights?: DataInsights
   mode?: ResearchMode
   topic: string

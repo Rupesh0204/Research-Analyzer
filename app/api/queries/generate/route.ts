@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
 import { extractTextFromFile } from '@/lib/ai/document-processor'
+import { extractFigures } from '@/lib/ai/figures'
 import { extractDataInsights } from '@/lib/ai/data-insights'
 import { extractReferences } from '@/lib/ai/references'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
@@ -67,6 +68,7 @@ async function paperEvidence(
     references: extractReferences(text),
     references_incomplete: incomplete,
     data_insights: extractDataInsights(text),
+    figures: extractFigures(text),
   }
 }
 
@@ -171,7 +173,7 @@ export async function POST(request: NextRequest) {
         mode
       )
 
-      // Derive measurements, table comparisons and references from the source text.
+      // Derive measurements, table comparisons, captions and references from the source text.
       if (mode === 'insights') {
         Object.assign(result, await paperEvidence(supabase, user.id, document))
       }

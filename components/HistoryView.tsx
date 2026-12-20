@@ -21,7 +21,7 @@ export default function HistoryView({ queries: initial, hasMore = false }: { que
   const filtered = queries.filter(q =>
     (filter === 'all' || q.status === filter) &&
     (mode === 'all' || q.result?.mode === mode) &&
-    (!term || [q.query, q.result?.topic, q.documents?.title, q.documents?.original_filename]
+    (!term || [q.query, q.result?.topic, q.documents?.title, q.documents?.original_filename, ...(q.result?.papers || []).map(p => p.title)]
       .some(value => value?.toLowerCase().includes(term)))
   )
   const done = queries.filter(q => q.status === 'completed')
@@ -106,7 +106,7 @@ export default function HistoryView({ queries: initial, hasMore = false }: { que
               <span style={{ fontSize: 13, display: 'block', fontWeight: 500, marginBottom: 4 }}>{q.result?.mode === 'insights' ? q.result.topic || q.query : q.query}</span>
               <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11, color: '#adadba', fontFamily: 'monospace' }}>
                 <span>{q.status}{q.result?.mode === 'custom' ? ' / Custom answer' : q.result?.mode === 'insights' ? ' / Insights' : ''}</span>
-                {q.documents?.title && <span>📄 {q.documents.title}</span>}
+                {(q.result?.papers?.length || q.documents?.title) && <span>📄 {q.result?.papers?.map(p => p.title).join(' · ') || q.documents?.title}</span>}
                 <span>{new Date(q.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
                 {q.model_used && <span style={{ background: '#1e1e22', padding: '1px 5px', borderRadius: 4 }}>{q.model_used.replace('gemini-1.5-', '')}</span>}
                 {q.processing_time_ms && <span>{(q.processing_time_ms / 1000).toFixed(1)}s</span>}

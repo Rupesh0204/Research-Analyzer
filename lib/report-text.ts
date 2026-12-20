@@ -7,6 +7,10 @@ import type { ResearchResult } from '@/types'
 
 export function reportText(result: ResearchResult) {
   const lines: string[] = []
+  if (result.papers?.length > 1) {
+    result.papers.forEach((paper, i) => lines.push('Paper ' + (i + 1) + ' — ' + paper.title))
+    lines.push('')
+  }
   if (result.mode !== 'custom' && result.topic) lines.push('TOPIC', '-'.repeat(40), result.topic, '')
   lines.push(result.mode === 'custom' ? 'ANSWER' : 'SUMMARY', '-'.repeat(40), result.summary)
 

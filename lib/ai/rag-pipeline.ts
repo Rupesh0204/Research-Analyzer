@@ -8,6 +8,7 @@
 // 4. generateResearchReport()        → structured JSON from LLM
 // ============================================================
 
+import type { Turn } from './chat-context'
 import { createAdminSupabase } from '@/lib/supabase/server'
 import { generateEmbedding, generateEmbeddingBatches } from './embeddings'
 import { selectSections, sectionPassages } from './sections'
@@ -31,8 +32,31 @@ export async function runRAGPipeline(
   userId: string,
   documentId: string,
   plan: 'free' | 'premium',
-  mode?: ResearchMode
+  mode?: ResearchMode,
+  additional: string[] = [],
+  history: Turn[] = [],
+  progress?: (message: string) => void
 ): Promise<RAGResult> {
+  const previous = history.at(-1)
+  const search = previous && (query.length < 60 || /\b(it|that|they|those|these|them|its|their|above)\b/i.test(query))
+    ? query + '\nPrevious question: ' + previous.question + '\n' + previous.answer.slice(0, 250)
+    : query
+  const embedding = generateEmbedding(search)
+  const headings = mode === 'custom' ? selectSections(query, classifySections).catch(() => []) : Promise.resolve([])
+  const groups = await Promise.all([documentId, ...additional].map(id =>
+    retrieve(query, userId, id, mode, embedding, headings)))
+  const passages = groups.flat()
+  progress?.('Writing an answer from ' + passages.length + ' passages…')
+  const { result, model } = await generateResearchReport(query, passages, plan, mode, {
+    history, paperSizes: groups.map(group => group.length),
+  })
+  return { result, model, chunksUsed: passages.length }
+}
+
+async function retrieve(
+  query: string, userId: string, documentId: string, mode: ResearchMode | undefined,
+  embedding: Promise<number[]>, headings: ReturnType<typeof selectSections>
+): Promise<string[]> {
   const supabase = createAdminSupabase()
 
   // Run the optional heading lookup alongside semantic search. Never let a
@@ -40,7 +64,7 @@ export async function runRAGPipeline(
   async function targetedPassages(): Promise<string[]> {
     if (mode !== 'custom') return []
     try {
-      const sections = await selectSections(query, classifySections)
+      const sections = await headings
       if (!sections.length) return []
       const { data } = await supabase.from('documents')
         .select('raw_text')
@@ -54,7 +78,7 @@ export async function runRAGPipeline(
   }
 
   async function semanticSearch() {
-    const queryEmbedding = await generateEmbedding(query)
+    const queryEmbedding = await embedding
     return supabase.rpc('match_document_chunks', {
       query_embedding: queryEmbedding,
       match_user_id: userId,
@@ -104,14 +128,7 @@ export async function runRAGPipeline(
     }
   }
 
-  // Step 4: Generate structured research report
-  const { result, model } = await generateResearchReport(query, contextChunks, plan, mode)
-
-  return {
-    result,
-    model,
-    chunksUsed: contextChunks.length,
-  }
+  return contextChunks
 }
 
 // ---- Document Indexing Pipeline ----

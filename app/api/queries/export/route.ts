@@ -31,8 +31,9 @@ export async function GET(request: NextRequest) {
 
   const result = query.result
   const document = queryDocument(query.documents)
-  const original = document?.original_filename || null
-  const docTitle = document?.title || original || 'Unknown Document'
+  const combined = result.papers?.length > 1
+  const original = combined ? null : document?.original_filename || null
+  const docTitle = combined ? result.papers.map((paper: { title: string }) => paper.title).join(' · ') : document?.title || original || 'Unknown Document'
   const slug = docTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '')
   const filename = ['research', slug, query.created_at?.slice(0, 10), queryId.slice(0, 8)].filter(Boolean).join('-')
   const headers = {

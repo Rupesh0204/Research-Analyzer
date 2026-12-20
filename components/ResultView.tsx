@@ -17,7 +17,7 @@ import styles from './ResultView.module.css'
 export default function ResultView({ result, qId, ms, model }: { result: ResearchResult; qId: string; ms?: number | null; model?: string | null }) {
   async function copy() {
     try {
-      await navigator.clipboard.writeText(result.mode === 'custom' ? result.summary : reportText(result))
+      await navigator.clipboard.writeText(result.mode === 'custom' && !(result.papers?.length > 1) ? result.summary : reportText(result))
       toast.success('Copied!')
     } catch {
       toast.error('Could not copy. Select the text to copy it manually.')
@@ -43,10 +43,18 @@ export default function ResultView({ result, qId, ms, model }: { result: Researc
     </div>
   )
 
+  const paperList = result.papers && result.papers.length > 1 && (
+    <div className={styles.meta}>
+      {result.papers.map((paper, i) => <span key={paper.id}>Paper {i + 1} · {paper.title}</span>)}
+    </div>
+  )
+
   if (result.mode === 'custom') {
     return (
       <article className={styles.report}>
+        {paperList}
         <CustomAnswer result={result} />
+        {result.evidence_note && <p className={styles.warning}>{result.evidence_note}</p>}
         {toolbar}
         <FeedbackForm key={qId} queryId={qId} />
       </article>
@@ -59,6 +67,7 @@ export default function ResultView({ result, qId, ms, model }: { result: Researc
       <header className={styles.header}>
         <div className={styles.eyebrow}>Research report</div>
         <h2>{result.topic}</h2>
+        {paperList}
         <div className={styles.metrics}>
           <span>AI confidence <strong>{confidence}%</strong></span>
           <span>{result.key_points?.length || 0} key points</span>

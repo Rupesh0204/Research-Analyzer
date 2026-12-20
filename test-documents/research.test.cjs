@@ -18,6 +18,59 @@ const { extractDataInsights } = require('../lib/ai/data-insights')
 const { extractReferences } = require('../lib/ai/references')
 const { groundedReport, quotePassage } = require('../lib/ai/grounded-report')
 
+const { recentTurns } = require('../lib/ai/chat-context')
+
+test('Follow-ups keep four recent matching turns in order and exclude different source sets', () => {
+  const rows = Array.from({ length: 6 }, (_, i) => ({
+    query: String(i), summary: 'x'.repeat(900), document_id: 'a', papers: [{ id: 'a' }, { id: 'b' }],
+  }))
+  const turns = recentTurns(rows, ['a', 'b'])
+  assert.deepEqual(turns.map(t => t.question), ['3', '2', '1', '0'])
+  assert.equal(turns[0].answer.length, 800)
+  assert.deepEqual(recentTurns(rows, ['a']), [])
+  assert.deepEqual(recentTurns(rows, ['b', 'a']), [])
+})
+
+test('One report combines three papers with separately verified quotes and continuous citations', async t => {
+  process.env.GEMINI_API_KEY = 'offline-placeholder'
+  const chunks = ['Wind speeds increased.', 'Solar output fell.', 'Battery life increased.']
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    calls++
+    const prompt = JSON.parse(options.body).contents[0].parts[0].text
+    assert.match(prompt, /Paper 3, Chunk 3/)
+    const text = JSON.stringify({ topic: 'Energy', papers: chunks.map(sentence => ({
+      summary: [{ text: sentence, quote: sentence }],
+      key_points: [{ text: chunks[0], quote: chunks[0] }],
+    })) })
+    return Response.json({ candidates: [{ content: { parts: [{ text }] } }] })
+  })
+  const { result } = await generateResearchReport('Summarize', chunks, 'premium', 'insights',
+    { history: [], paperSizes: [1, 1, 1] })
+  assert.equal(calls, 1)
+  assert.match(result.summary, /Battery life increased\. \[3\]/)
+  assert.equal(result.key_points.length, 1)
+  assert.equal(result.citations.length, 3)
+  assert.match(result.citations[1].source, /Paper 2/)
+})
+
+test('A previous answer helps the model interpret a question but cannot verify a citation', async t => {
+  process.env.GEMINI_API_KEY = 'offline-placeholder'
+  const earlier = 'Old unsupported statement.'
+  const quote = 'Solar output fell.'
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    assert.ok(JSON.parse(options.body).contents[0].parts[0].text.includes(earlier))
+    const text = JSON.stringify({ topic: 'Energy', summary: quote, supported: true,
+      citations: [{ text: earlier }, { text: quote }] })
+    return Response.json({ candidates: [{ content: { parts: [{ text }] } }] })
+  })
+  const { result } = await generateResearchReport('Why?', ['Wind speeds increased.', quote], 'premium', 'custom',
+    { history: [{ question: 'What changed?', answer: earlier }], paperSizes: [1, 1] })
+  assert.equal(result.citations.length, 1)
+  assert.match(result.citations[0].source, /Paper 2/)
+  assert.match(result.evidence_note, /Paper 1/)
+})
+
 const survey = fs.readFileSync(path.join(__dirname, 'sample-research-paper.txt'), 'utf8')
 // Fictional examples with known answers.
 const transit = `Transit reliability

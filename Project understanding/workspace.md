@@ -12,7 +12,7 @@ The app currently stores files in Storage, text and embeddings in Postgres, and 
 - Each imported document gets its own chat. Earlier questions follow their document. Questions with a deleted source appear in an Earlier research chat for their owner.
 - Each saved question becomes a user message and its result becomes an assistant message. Failed questions keep their status. Deleting a chat detaches its files and answers so they stay available in Documents and History.
 - A Free chat can hold one active file up to 5 MB. Premium allows three up to 20 MB each. PDF, TXT and Markdown share these slots. Processing and ready files count. Failed uploads need a free slot to retry. A downgrade never deletes existing files.
-- Research uses one selected document through Phase 2. Combined answers and follow-up context belong to Phase 3. The credit rules are unchanged.
+- Each answer uses one credit, including a combined answer. The first selected paper keeps the existing database link. The saved result lists every selected paper by ID and title.
 
 ## Files and functions
 
@@ -28,7 +28,7 @@ The app currently stores files in Storage, text and embeddings in Postgres, and 
 
 ## Phase 2 workspace screens
 
-Open Workspace from the dashboard after rollout. Start a chat, optionally put it in a project, attach files and select a ready paper. Reopen the chat to see saved answers. Deleting a project leaves its chats under Unfiled.
+Open Workspace from the dashboard after rollout. Start a chat, optionally put it in a project and attach files. Reopen the chat to see saved answers. Deleting a project leaves its chats under Unfiled.
 
 | File | What it does and why |
 |---|---|
@@ -50,3 +50,18 @@ Use /api/workspace/projects and /api/workspace/chats. Create with a title. Use ?
 GET /api/workspace/messages?chat_id= returns the latest page in chronological order. Pagination counts question and answer pairs. Save new turns through the existing research endpoint. Use /api/documents/list?chat_id= to list attached files.
 
 The future database rollout requires PostgreSQL 15 or newer, the existing ResearchAI schema and the Supabase roles. Before rollout, check the actual schema and backup. Enabling the flag before the tables exist will cause workspace requests to fail.
+
+## Phase 3 combined answers and follow-ups
+
+Premium chats start with all ready papers selected. Choose one paper to focus on it. Paper numbers follow upload order. Generate Insights puts each paper's findings in one report. Ask a question to compare studies, then follow up with a short question like “Why?”.
+
+| File | What it does and why |
+|---|---|
+| components/workspace/ChatRoom.tsx and client.ts | submit sends the paper IDs. askPapers reads progress updates and displays the saved response once checks finish. Unchecked model text stays hidden. |
+| app/api/queries/generate/route.ts | generate checks the plan, ownership, chat and readiness of every paper before charging once. combinedEvidence labels figures, measurements, tables and references by paper. Older clients still receive ordinary JSON. |
+| lib/ai/chat-context.ts | recentTurns keeps up to four matching exchanges from the last twelve completed requests in the same chat. Changing papers keeps unrelated answers out. combineReports renumbers citations so each link points to the right quote. |
+| lib/ai/rag-pipeline.ts | runRAGPipeline prepares one search vector. retrieve finds up to five passages independently per paper so one study cannot take all the space. |
+| lib/ai/llm.ts | generateResearchReport requests one response. Each insight report is checked against its own paper. customAnswer checks quotes against newly retrieved passages. A warning identifies papers without verified quotes. Earlier answers only help interpret the question. |
+| types/index.ts, ResultView.tsx and HistoryView.tsx | ResearchResult keeps paper names and IDs. Readers can identify paper numbers and find saved answers by any included title. |
+| lib/report-text.ts and app/api/queries/export/route.ts | Keep the paper names with copied and downloaded reports so readers can trace the evidence later. |
+| test-documents/research.test.cjs and release.test.cjs | Local tests use simulated responses to check citations, memory, access, progress and credit use without live accounts. |

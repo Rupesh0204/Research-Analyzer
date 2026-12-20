@@ -6,6 +6,7 @@ import { findRelatedPapers } from '@/lib/ai/related-papers'
 import { extractFigures } from '@/lib/ai/figures'
 import { extractDataInsights } from '@/lib/ai/data-insights'
 import { extractReferences } from '@/lib/ai/references'
+import { recentTurns } from '@/lib/ai/chat-context'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
 import { checkDueAccess } from '@/lib/monthly-events'
 import { isWorkspaceId, workspaceEnabled } from '@/lib/workspace'
@@ -75,7 +76,45 @@ async function paperEvidence(
   }
 }
 
+function combinedEvidence(items: Awaited<ReturnType<typeof paperEvidence>>[]) {
+  if (items.length === 1) return items[0]
+  const label = (i: number) => 'Paper ' + (i + 1) + ' — '
+  const measurements = items.flatMap((e, i) => e.data_insights?.measurements.map(m => label(i) + m) || [])
+  const tables = items.flatMap((e, i) => e.data_insights?.tables.map(t => ({
+    source: label(i) + t.source, comparisons: t.comparisons.map(c => label(i) + c),
+  })) || [])
+  return {
+    figures: items.flatMap((e, i) => e.figures?.map(f => ({ ...f, label: label(i) + f.label })) || []),
+    data_insights: measurements.length || tables.length ? { measurements, tables } : undefined,
+    references: items.map((e, i) => label(i) + (e.references || 'No references found.')).join('\n\n'),
+    references_incomplete: items.some(e => e.references_incomplete),
+  }
+}
+
+// Send progress only until validation and persistence have finished. A closed
+// browser must never turn a successful save into a failed, refunded request.
 export async function POST(request: NextRequest) {
+  if (request.headers.get('accept') !== 'application/x-ndjson') return generate(request)
+  const encoder = new TextEncoder()
+  const stream = new ReadableStream({
+    async start(controller) {
+      function send(value: unknown) {
+        if (controller.desiredSize !== null) controller.enqueue(encoder.encode(JSON.stringify(value) + '\n'))
+      }
+      try {
+        const response = await generate(request, progress => send({ progress }))
+        send(await response.json())
+      } catch {
+        send({ error: 'Connection interrupted. Check History before retrying.' })
+      } finally {
+        if (controller.desiredSize !== null) controller.close()
+      }
+    },
+  })
+  return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'private, no-store' } })
+}
+
+async function generate(request: NextRequest, progress?: (message: string) => void) {
   const startTime = Date.now()
 
   try {
@@ -91,6 +130,12 @@ export async function POST(request: NextRequest) {
     if (chat_id !== undefined && (!workspaceEnabled() || !isWorkspaceId(chat_id))) {
       return NextResponse.json({ error: 'Chat unavailable.' }, { status: 400 })
     }
+    const ids: string[] = body.document_ids === undefined ? [document_id] : body.document_ids
+    if (body.document_ids !== undefined && (!chat_id || !Array.isArray(ids) || !ids.length ||
+        ids.length > 3 || ids[0] !== document_id || !ids.every(isWorkspaceId) ||
+        new Set(ids.map(id => id.toLowerCase())).size !== ids.length || !mode)) {
+      return NextResponse.json({ error: 'Invalid paper selection.' }, { status: 400 })
+    }
     // Older clients omit mode and still receive the original structured report.
     if (mode !== undefined && mode !== 'insights' && mode !== 'custom') {
       return NextResponse.json({ error: 'Unknown research mode' }, { status: 400 })
@@ -103,9 +148,9 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
-    if (query.trim().length < 10) {
+    if (query.trim().length < (chat_id ? 1 : 10)) {
       return NextResponse.json(
-        { error: 'Query must be at least 10 characters long' },
+        { error: chat_id ? 'Enter a question.' : 'Query must be at least 10 characters long' },
         { status: 400 }
       )
     }
@@ -114,17 +159,17 @@ export async function POST(request: NextRequest) {
     if (!await checkDueAccess(adminSupabase, user.id)) {
       return NextResponse.json({ error: 'Could not confirm your plan. Retry shortly.' }, { status: 503 })
     }
-    const documents = supabase.from('documents')
-    const documentQuery = mode === 'insights'
-      ? documents.select('status, raw_text, file_type, storage_path')
-      : documents.select('status')
+    const table = supabase.from('documents')
+    const documentQuery = (mode === 'insights'
+      ? table.select('id,title,status,raw_text,file_type,storage_path')
+      : table.select('id,title,status'))
+      .eq('user_id', user.id).in('id', ids)
     if (chat_id) documentQuery.eq('chat_id', chat_id)
 
-    const [{ data: profile, error: profileError }, { data: document, error: docError }] = await Promise.all([
+    const [{ data: profile, error: profileError }, { data: found, error: docError }] = await Promise.all([
       supabase.from('profiles').select('plan, credits, total_queries')
         .eq('id', user.id).maybeSingle(),
-      documentQuery
-        .eq('id', document_id).eq('user_id', user.id).maybeSingle(),
+      documentQuery,
     ])
     if (profileError || docError) throw new Error('Could not load research details')
     if (!profile) {
@@ -137,14 +182,27 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (!document) {
+    if (ids.length > 1 && profile.plan !== 'premium') {
+      return NextResponse.json({ error: 'Free chats can use one paper at a time.' }, { status: 403 })
+    }
+    const documents = ids.map(id => found?.find(row => row.id === id.toLowerCase()))
+    if (documents.some(doc => !doc)) {
       return NextResponse.json({ error: 'Document not found' }, { status: 404 })
     }
-    if (document.status !== 'ready') {
+    if (documents.some(doc => doc.status !== 'ready')) {
       return NextResponse.json(
         { error: 'Document is still processing. Please wait a moment and try again.' },
         { status: 422 }
       )
+    }
+    const history = []
+    if (chat_id && mode === 'custom') {
+      const { data, error } = await supabase.from('research_queries')
+        .select('document_id,query,result->summary,result->papers')
+        .eq('user_id', user.id).eq('chat_id', chat_id).eq('status', 'completed')
+        .order('created_at', { ascending: false }).limit(12)
+      if (error) throw new Error('Could not load earlier messages. Please retry.')
+      history.push(...recentTurns(data || [], ids))
     }
     // Create query record (status: processing)
     const { data: queryRecord, error: queryError } = await adminSupabase
@@ -174,26 +232,29 @@ export async function POST(request: NextRequest) {
         if (error) throw new Error('Could not update query status')
         return NextResponse.json({ error: 'No credits remaining.' }, { status: 402 })
       }
+      progress?.('Finding relevant passages in ' + ids.length + (ids.length === 1 ? ' paper…' : ' papers…'))
       const { result, model, chunksUsed } = await runRAGPipeline(
         query.trim(),
         user.id,
         document_id,
         profile.plan,
-        mode
+        mode, ids.slice(1), history, progress
       )
+      progress?.('Preparing sources and saving your answer…')
+      if (chat_id) result.papers = documents.map(({ id, title }) => ({ id, title }))
 
       // Never accept suggested paper links from the language model.
       delete result.related
       // Derive measurements, table comparisons, captions and references from the source text.
       if (mode === 'insights') {
-        const opening = 'raw_text' in document && typeof document.raw_text === 'string' ? document.raw_text.slice(0, 2500) : ''
+        const opening = documents.map(doc => ('raw_text' in doc ? String(doc.raw_text || '').slice(0, Math.floor(2500 / documents.length)) : '')).join(' ')
         const [evidence, related] = await Promise.all([
-          paperEvidence(supabase, user.id, document),
+          Promise.all(documents.map(doc => paperEvidence(supabase, user.id, doc))),
           body.search_related === true
             ? findRelatedPapers(result.topic, opening)
             : undefined,
         ])
-        Object.assign(result, evidence)
+        Object.assign(result, combinedEvidence(evidence))
         if (related) result.related = related
       }
 

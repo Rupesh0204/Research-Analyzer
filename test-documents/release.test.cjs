@@ -18,6 +18,102 @@ function load(file, deps = {}) {
 }
 const checkout = load('lib/monthly-checkout.ts')
 
+test('Workspace restricts papers before charging and streams one saved answer for one credit', async t => {
+  const ids = [1, 2].map(n => '11111111-1111-1111-1111-11111111111' + n)
+  const chat = '22222222-2222-2222-2222-222222222222'
+  const profile = { credits: 7, total_queries: 0, plan: 'free' }
+  const files = ids.map(id => ({ id, title: id, status: 'ready' })).reverse()
+  const saves = []
+  const db = {
+    auth: { getUser: async () => ({ data: { user: { id: 'me' } } }) },
+    from(table) {
+      const filters = {}
+      let update
+      return {
+        select() { return this },
+        eq(k, v) { filters[k] = v; return this },
+        in(k, values) { assert.deepEqual(values, ids); return this },
+        order() { return this },
+        limit() {
+          assert.deepEqual(filters, { user_id: 'me', chat_id: chat, status: 'completed' })
+          return { data: [] }
+        },
+        then(resolve) {
+          assert.equal(table, 'documents')
+          assert.deepEqual(filters, { user_id: 'me', chat_id: chat })
+          resolve({ data: files })
+        },
+        insert() { return this },
+        update(row) { update = row; return this },
+        maybeSingle() {
+          if (update) Object.assign(profile, update)
+          return { data: { ...profile } }
+        },
+        single() {
+          if (update) saves.push(update)
+          return { data: { id: 'one-answer' } }
+        },
+      }
+    },
+  }
+  const { POST } = load('app/api/queries/generate/route.ts', {
+    '@/lib/supabase/server': { createServerSupabase: () => db, createAdminSupabase: () => db },
+    '@/lib/workspace': { ...load('lib/workspace.ts'), workspaceEnabled: () => true },
+    '@/lib/monthly-events': { checkDueAccess: async () => true },
+    '@/lib/ai/document-processor': {}, '@/lib/ai/related-papers': {}, '@/lib/ai/figures': {},
+    '@/lib/ai/data-insights': {}, '@/lib/ai/references': {},
+    '@/lib/ai/chat-context': load('lib/ai/chat-context.ts'),
+    '@/lib/ai/rag-pipeline': { runRAGPipeline: async (query, owner, primary, plan, mode, rest) => {
+      assert.deepEqual([primary, ...rest], ids)
+      return { result: { summary: 'Combined' }, chunksUsed: 2, model: 'offline' }
+    } },
+  })
+  const payload = { mode: 'custom', query: 'Why?', chat_id: chat, document_id: ids[0], document_ids: ids }
+  const send = (body, headers = {}) => POST(new Request('https://test.invalid/', { method: 'POST', body, headers }))
+  assert.equal((await send(JSON.stringify(payload))).status, 403)
+  profile.plan = 'premium'
+  assert.equal((await send(JSON.stringify({ ...payload, document_ids: [ids[0], ids[0]] }))).status, 400)
+  const missing = files.pop()
+  assert.equal((await send(JSON.stringify(payload))).status, 404)
+  files.push(missing)
+  missing.status = 'processing'
+  assert.equal((await send(JSON.stringify(payload))).status, 422)
+  missing.status = 'ready'
+  assert.equal(profile.credits, 7)
+  t.mock.method(globalThis, 'fetch', async (_, options) => send(options.body, options.headers))
+  const { askPapers } = load('components/workspace/client.ts')
+  const progress = []
+  const response = await askPapers(payload, message => progress.push(message))
+  assert.equal(progress.length, 2)
+  assert.equal(response.credits_remaining, 6)
+  assert.equal(profile.total_queries, 1)
+  assert.equal(saves.length, 1)
+  assert.equal(saves[0].credits_used, 1)
+  assert.deepEqual(response.result.papers.map(p => p.id), ids)
+})
+
+test('Combined retrieval embeds once and searches each paper independently', async () => {
+  let embeddings = 0
+  const { runRAGPipeline } = load('lib/ai/rag-pipeline.ts', {
+    '@/lib/supabase/server': { createAdminSupabase: () => ({
+      rpc: async (_, params) => {
+        assert.equal(params.match_user_id, 'me')
+        return { data: [{ content: params.match_document_id }] }
+      },
+    }) },
+    './embeddings': { generateEmbedding: async () => { embeddings++; return [1] } },
+    './sections': { selectSections: async () => [] }, './chunker': {},
+    './llm': { generateResearchReport: async (_, chunks, plan, mode, context) => {
+      assert.deepEqual(chunks, ['a', 'b', 'c'])
+      assert.deepEqual(context.paperSizes, [1, 1, 1])
+      return { result: {}, model: 'offline' }
+    } },
+  })
+  const answer = await runRAGPipeline('Compare', 'me', 'a', 'premium', 'custom', ['b', 'c'])
+  assert.equal(embeddings, 1)
+  assert.equal(answer.chunksUsed, 3)
+})
+
 test('Workspace filters, pins, chat names and plan slots work together', () => {
   const { visibleChats, remainingSlots, newChatTitle } = load('components/workspace/client.ts')
   const chats = [

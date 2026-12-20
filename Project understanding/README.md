@@ -1,6 +1,6 @@
 # ResearchAI in plain English
 
-**Workspace Phases 1 and 2 are ready locally.** The workspace stays off until the planned database migration. Free users can attach one file per chat and Premium users can attach three. Answers still use one selected paper until Phase 3. The [workspace guide](workspace.md) explains the controls and how older documents and answers are kept.
+**Workspace Phases 1–3 are ready locally.** The workspace stays off until the planned database migration. Free chats use one paper. Premium chats can combine up to three ready papers in one answer for one credit. Both plans support follow-ups. The [workspace guide](workspace.md) explains how the app selects sources and remembers earlier answers.
 
 Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choose how to explore it.
 

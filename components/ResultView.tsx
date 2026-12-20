@@ -5,6 +5,8 @@ import DataInsightsView from '@/components/DataInsightsView'
 import RelatedPapers from '@/components/RelatedPapers'
 import FigureList from '@/components/FigureList'
 import PaperReferences from '@/components/PaperReferences'
+import PaperComparison from '@/components/PaperComparison'
+import { comparisonRows } from '@/lib/paper-comparison'
 import { reportText } from '@/lib/report-text'
 import ExportButtons from '@/components/ExportButtons'
 import FeedbackForm from '@/components/FeedbackForm'
@@ -26,6 +28,8 @@ export default function ResultView({ result, qId, ms, model }: { result: Researc
 
   const [section, setSection] = useState('Overview')
   const sections = ['Overview']
+  const comparison = comparisonRows(result)
+  if (comparison.length) sections.push('Compare')
   if (result.key_points?.length || result.insights?.length) sections.push('Findings')
   if (result.data_insights || result.figures?.length) sections.push('Data & figures')
   if (result.citations?.length || result.references !== undefined || result.related) sections.push('Sources')
@@ -100,6 +104,8 @@ export default function ResultView({ result, qId, ms, model }: { result: Researc
         {result.methodology && <section><h3>Methodology</h3><CitedText text={result.methodology} result={result} /></section>}
         {result.limitations && <section><h3>Limitations</h3><CitedText text={result.limitations} result={result} /></section>}
       </div>
+
+      {section === 'Compare' && comparison.length > 0 && <PaperComparison result={result} rows={comparison} />}
 
       <div hidden={section !== 'Findings'}>
         {!!result.key_points?.length && (

@@ -65,3 +65,17 @@ Premium chats start with all ready papers selected. Choose one paper to focus on
 | types/index.ts, ResultView.tsx and HistoryView.tsx | ResearchResult keeps paper names and IDs. Readers can identify paper numbers and find saved answers by any included title. |
 | lib/report-text.ts and app/api/queries/export/route.ts | Keep the paper names with copied and downloaded reports so readers can trace the evidence later. |
 | test-documents/research.test.cjs and release.test.cjs | Local tests use simulated responses to check citations, memory, access, progress and credit use without live accounts. |
+
+## Phase 4 paper comparison
+
+Choose **Generate Insights** with two or three ready papers, then open **Compare** in the answer or in History. Each paper gets a column for its summary, purpose, objectives, methods, findings and limitations. Select a citation to see the quote. A missing entry means the selected passages did not provide that detail. The full paper may still contain it.
+
+**Copy comparison** includes the supporting quotes. The usual Copy and download controls still give the full report. Opening or copying the table uses the saved answer and costs no extra credit.
+
+| File | What it does and why |
+|---|---|
+| lib/paper-comparison.ts | comparisonRows groups entries by their saved paper numbers. It leaves missing cells in place so findings stay with the correct paper. comparisonText prepares the labelled rows and quotes for copying. |
+| components/ResultView.tsx | Shows Compare only for combined insights with labelled summaries. Single-paper reports and custom answers keep their usual layout. |
+| components/PaperComparison.tsx | PaperComparison displays the table and clickable citations. copyComparison copies the comparison and shows whether copying succeeded. |
+| components/ResultView.module.css | Keeps paper names and row labels visible while scrolling through a wide table. |
+| test-documents/release.test.cjs | comparisonFixture builds example reports. Tests check missing fields, quote numbering, headers and older report formats. |

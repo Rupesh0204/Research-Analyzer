@@ -102,6 +102,30 @@
 .quote strong { display: block; color: #95e4d1; margin-bottom: 4px; font-size: 12px; }
 .report .cite { padding: 1px 5px; color: #97e8d5; background: #203630; border-color: #35544c; }
 .report .cite[aria-expanded="true"] { color: #112825; background: #97e8d5; }
+.comparison {
+  overflow: auto;
+  max-height: 65vh;
+  margin-top: 14px;
+  border: 1px solid #414149;
+  border-radius: 12px;
+}
+.comparison:focus-visible { outline: 2px solid #fbbf24; }
+.comparison table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.comparison th, .comparison td {
+  padding: 12px;
+  text-align: left;
+  vertical-align: top;
+  border-right: 1px solid #36363c;
+  border-bottom: 1px solid #36363c;
+}
+.comparison th { position: sticky; background: #242429; font-size: 13px; }
+.comparison thead th { top: 0; z-index: 2; background: #302a22; }
+.comparison th:first-child { left: 0; min-width: 6rem; width: 15%; }
+.comparison thead th:first-child { z-index: 3; }
+.comparison th span { display: block; color: #ffca79; }
+.comparison td { min-width: 13rem; background: #19191d; }
+.comparison td > span { color: #b2b2be; font-style: italic; }
+.comparison td p + p { margin-top: 12px; }
 @media (max-width: 600px) {
   .navigation button { flex-basis: 45%; }
   .header { padding: 16px; }

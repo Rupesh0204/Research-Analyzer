@@ -18,6 +18,56 @@ function load(file, deps = {}) {
 }
 const checkout = load('lib/monthly-checkout.ts')
 
+const comparison = load('lib/paper-comparison.ts')
+function comparisonFixture(count) {
+  const { combineReports } = load('lib/ai/chat-context.ts')
+  const papers = Array.from({ length: count }, (_, i) => ({ id: String(i), title: 'Study ' + i }))
+  const result = combineReports('Transit', papers.map((paper, i) => ({
+    summary: paper.title + ' results [1]',
+    purpose: 'Study travel times [23]',
+    methodology: i === 1 ? 'Timed buses [1]' : undefined,
+    limitations: i === 0 ? 'One route [1]' : undefined,
+    insights: [], key_points: ['Travel duration [1]'],
+    citations: [{ source: 'Passage 1', text: 'Original quote ' + i }],
+    confidence_score: 0.8,
+  })))
+  return { ...result, papers }
+}
+
+test('Comparison preserves citation offsets and missing fields across three saved papers', () => {
+  const result = comparisonFixture(3)
+  const rows = comparison.comparisonRows(result)
+  assert.deepEqual(rows.find(r => r.label === 'Methods').cells, [[], ['Timed buses [2]'], []])
+  assert.deepEqual(rows.find(r => r.label === 'Limitations').cells, [['One route [1]'], [], []])
+  const text = comparison.comparisonText(result, rows)
+  assert.match(text, /Paper 3 — Travel duration \[3\]/)
+  assert.match(text, /\[3\] Paper 3 — Passage 1\nOriginal quote 2/)
+  assert.ok(text.includes(comparison.missingEvidence))
+})
+
+test('Comparison leaves custom, single-paper and unlabelled reports alone', () => {
+  const result = comparisonFixture(2)
+  for (const item of [comparisonFixture(1), { ...result, papers: undefined },
+    { ...result, mode: 'custom' }, { ...result, summary: 'Unlabelled' }]) {
+    assert.deepEqual(comparison.comparisonRows(item), [])
+  }
+})
+
+test('Two-paper comparison renders accessible headers and keeps original bibliography numbers plain', () => {
+  const css = { './ResultView.module.css': {} }
+  const view = load('components/PaperComparison.tsx', {
+    ...css, '@/lib/paper-comparison': comparison,
+    './ReportEvidence': load('components/ReportEvidence.tsx', css),
+  }).default
+  const result = comparisonFixture(2)
+  const html = renderToStaticMarkup(React.createElement(view, { result, rows: comparison.comparisonRows(result) }))
+  assert.match(html, /scope="row">Methods/)
+  assert.match(html, /scope="col"><span>Paper 2<\/span>Study 1/)
+  assert.match(html, /aria-label="Citation 2"/)
+  assert.match(html, /Study travel times \[23\]/)
+  assert.match(html, /Copy comparison/)
+})
+
 test('Workspace restricts papers before charging and streams one saved answer for one credit', async t => {
   const ids = [1, 2].map(n => '11111111-1111-1111-1111-11111111111' + n)
   const chat = '22222222-2222-2222-2222-222222222222'

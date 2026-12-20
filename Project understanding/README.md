@@ -23,6 +23,8 @@ Both AI answers use up to five passages, so they can miss details in longer pape
 
 **Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium has 50 credits and three files up to 20 MB each. Sessions and monthly billing are future work.
 
+**Billing today** — Premium is a one-time upgrade. Checkout shows ₹1 even if the server price changes. The app sets the balance to 50 and stores no renewal date. See the [monthly billing plan](monthly-billing.md) for the proposed changes and owner steps.
+
 ## Long papers
 
 New uploads save the full cleaned text, including sections after 50,000 characters. The index covers the extracted text, while each answer still uses up to five passages. Existing papers stay unchanged. If an older backup looks cut off and the original is unavailable, Retry asks you to upload the file again.
@@ -78,9 +80,9 @@ These routes live in `app/api/`. GET reads, POST starts an action, PATCH edits a
 | lib/query-document.ts | queryDocument reads the linked paper whether it arrives alone or in a list. Missing papers leave the saved answer available. |
 | lib/report-text.ts | reportText builds the saved sections for TXT and insights Copy. Sharing this function keeps both versions consistent. |
 | user/profile/route.ts | GET reads your account, PATCH edits the name and DELETE removes profile data and the login. |
-| payment/create-order/route.ts | POST creates a Razorpay order and records the pending purchase. |
-| payment/verify/route.ts | POST checks the checkout response before granting Premium. |
-| webhook/route.ts | POST receives payment confirmation from Razorpay even if the checkout window closes. |
+| payment/create-order/route.ts | POST creates a one-time Razorpay order and attempts to save the purchase. It currently ignores save errors. |
+| payment/verify/route.ts | POST checks the checkout signature, updates the order and separately sets Premium and 50 credits. |
+| webhook/route.ts | POST handles payment.captured if checkout closes. It can overlap with checkout verification and currently uses the API secret. |
 | admin/reset-credits/route.ts | POST is a developer tool for resetting test balances. Normal research does not need it. |
 
 ## How a paper becomes an answer

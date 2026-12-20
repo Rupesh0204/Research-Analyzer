@@ -25,6 +25,8 @@ Both AI answers use up to five passages, so they can miss details in longer pape
 
 **Billing today** — Premium is a one-time upgrade. Checkout shows ₹1 even if the server price changes. The app sets the balance to 50 and stores no renewal date. See the [monthly billing plan](monthly-billing.md) for the proposed changes and owner steps.
 
+**Monthly billing prepared locally** — Each successful monthly payment will add 50 credits to the unused balance. For example, 7 becomes 57. The current checkout still uses one-time payments.
+
 ## Long papers
 
 New uploads save the full cleaned text, including sections after 50,000 characters. The index covers the extracted text, while each answer still uses up to five passages. Existing papers stay unchanged. If an older backup looks cut off and the original is unavailable, Retry asks you to upload the file again.
@@ -129,6 +131,8 @@ These files are in `lib/ai/`.
 | README.md, test-documents/SETUP_GUIDE.md, HOW_TO_RUN.md, CHANGES_NEEDED.md | Setup and older project notes. Check them against current code before following old instructions. |
 | test-documents/sample-research-paper.txt | Practice file for testing upload, search and answers without using personal research. |
 | test-documents/research.test.cjs | Run `npm test` with Node 20 or newer. The ask helper uses fixed AI replies to check prompts, section selection and citations. The tests also check figures, tables and references. |
+| supabase/monthly_billing.sql | Stores subscriptions, paid periods and webhook event IDs. apply_monthly_charge saves a verified payment and adds 50 credits together, once per period. expire_monthly_access checks the paid end date before returning an account to Free. Neither function runs automatically. |
+| test-documents/monthly-billing.sql | Creates fake accounts in an empty test database and checks renewals, rollover, duplicate payments, cancellation and expiry. Never run this test on Supabase. |
 
 **Checking numbers in quotes** — Both custom answers and insights use quotePassage in grounded-report.ts. It checks where a quote starts and ends so that 5.5% cannot be taken from 15.5%. If a later passage contains the complete value, that passage can still support the quote.
 

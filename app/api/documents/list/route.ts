@@ -1,6 +1,7 @@
 // GET /api/documents/list
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase, createAdminSupabase } from '@/lib/supabase/server'
+import { isWorkspaceId, workspaceEnabled } from '@/lib/workspace'
 
 export async function GET(request: NextRequest) {
   const supabase = createServerSupabase()
@@ -10,11 +11,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { data: documents, error: docError } = await supabase
+  const chatId = request.nextUrl.searchParams.get('chat_id')
+  if (chatId !== null && (!workspaceEnabled() || !isWorkspaceId(chatId))) {
+    return NextResponse.json({ error: 'Chat unavailable.' }, { status: 400 })
+  }
+  let query = supabase
     .from('documents')
     .select('id, title, original_filename, file_type, file_size, chunk_count, status, created_at')
     .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
+  if (chatId) query = query.eq('chat_id', chatId)
+  const { data: documents, error: docError } = await query.order('created_at', { ascending: false })
 
   if (docError) {
     return NextResponse.json({ error: docError.message }, { status: 500 })

@@ -7,6 +7,7 @@ import { cleanText, extractTextFromFile } from '@/lib/ai/document-processor'
 import { indexDocument } from '@/lib/ai/rag-pipeline'
 import { PLAN_LIMITS } from '@/types'
 import { checkDueAccess } from '@/lib/monthly-events'
+import { workspaceEnabled } from '@/lib/workspace'
 
 const BUCKET = 'documents'
 const DOC_FIELDS =
@@ -37,9 +38,11 @@ export async function POST(request: NextRequest) {
     }
 
     // Load the document (must belong to this user)
-    const { data: doc, error: docErr } = await adminSupabase
-      .from('documents')
-      .select('id, user_id, file_type, storage_path, file_size, status')
+    const documents = adminSupabase.from('documents')
+    const lookup = workspaceEnabled()
+      ? documents.select('id,user_id,file_type,storage_path,file_size,status,chat_id')
+      : documents.select('id,user_id,file_type,storage_path,file_size,status')
+    const { data: doc, error: docErr } = await lookup
       .eq('id', documentId)
       .eq('user_id', user.id)
       .single()
@@ -69,11 +72,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
     }
 
-    const { count } = await supabase
+    let active = supabase
       .from('documents')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', user.id)
       .in('status', ['processing', 'ready'])
+    if ('chat_id' in doc && doc.chat_id) active = active.eq('chat_id', doc.chat_id)
+    const { count, error: countError } = await active
+    if (countError) return NextResponse.json({ error: 'Could not check the document limit.' }, { status: 503 })
 
     const maxDocs = PLAN_LIMITS[profile.plan as 'free' | 'premium'].max_documents
     if ((count || 0) >= maxDocs) {
@@ -86,13 +92,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Claim the document (only one retry can run at a time)
-    const { data: claimed } = await adminSupabase
+    const { data: claimed, error: claimError } = await adminSupabase
       .from('documents')
       .update({ status: 'processing' })
       .eq('id', doc.id)
       .eq('status', 'error')
       .select('id')
 
+    if (claimError?.code === '23514') {
+      return NextResponse.json({ error: 'This file exceeds your current chat limits.' }, { status: 403 })
+    }
+    if (claimError) return NextResponse.json({ error: 'Could not retry the document.' }, { status: 503 })
     if (!claimed || claimed.length === 0) {
       return NextResponse.json(
         { error: 'This document is already being processed' },

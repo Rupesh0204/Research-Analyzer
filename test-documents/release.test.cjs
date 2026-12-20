@@ -18,6 +18,80 @@ function load(file, deps = {}) {
 }
 const checkout = load('lib/monthly-checkout.ts')
 
+test('Workspace is opt-in and never accepts a client-supplied owner', async t => {
+  const previous = process.env.WORKSPACE_ENABLED
+  t.after(() => {
+    if (previous === undefined) delete process.env.WORKSPACE_ENABLED
+    else process.env.WORKSPACE_ENABLED = previous
+  })
+  const helpers = load('lib/workspace.ts')
+  const { state, deps } = setup()
+  const route = load('app/api/workspace/[resource]/route.ts', { ...deps, '@/lib/workspace': helpers })
+  const ctx = { params: { resource: 'chats' } }
+  const request = { method: 'POST', nextUrl: new URL('https://app.test/api/workspace/chats'),
+    json: async () => ({ user_id: 'ignored', title: '  Review  ', pinned: true }) }
+  process.env.WORKSPACE_ENABLED = 'false'
+  assert.equal((await route.POST(request, ctx)).status, 404)
+  process.env.WORKSPACE_ENABLED = 'true'
+  state.user = null
+  assert.equal((await route.POST(request, ctx)).status, 401)
+  state.user = { id: uid }
+  let saved
+  deps['@/lib/supabase/server'].createAdminSupabase = () => ({
+    from(table) {
+      assert.equal(table, 'chats')
+      return {
+        insert(row) { saved = row; return this },
+        select() { return this },
+        maybeSingle() { return { data: { id: queryId, title: saved.title } } },
+      }
+    },
+  })
+  assert.equal((await route.POST(request, ctx)).status, 201)
+  assert.deepEqual(saved, { title: 'Review', user_id: uid, pinned: true })
+  assert.equal(helpers.workspaceFields('chats', { project_id: 'invalid' }, false), null)
+  assert.equal(helpers.workspaceFields('projects', { title: '  ' }, true), null)
+  assert.deepEqual(helpers.workspaceFields('chats', { project_id: null }, false), { project_id: null })
+  assert.equal((await route.POST(request, { params: { resource: 'messages' } })).status, 405)
+})
+
+test('Chat timeline keeps the original result and query ID, including failed questions', () => {
+  const { chatMessages } = load('lib/workspace.ts')
+  const result = { summary: 'Survey', citations: [{ text: '45 institutions' }] }
+  const turns = [
+    { id: '1', query: 'How many?', result, status: 'completed' },
+    { id: '2', query: 'Why?', result: null, status: 'error', error_message: 'Try again' },
+  ]
+  const messages = chatMessages(turns)
+  assert.deepEqual(messages.map(m => m.role), ['user', 'assistant', 'user', 'assistant'])
+  assert.equal(messages[1].result, result)
+  assert.equal(messages[0].text, 'How many?')
+  assert.equal(messages[1].query_id, '1')
+  assert.equal(messages[3].error_message, 'Try again')
+})
+
+test('Legacy document listing needs no chat column and an explicit chat never falls back to all files', async () => {
+  const { deps, db, state } = setup()
+  const helpers = load('lib/workspace.ts')
+  let enabled = false
+  const filters = []
+  db.from = () => ({
+    select(fields) { assert(!fields.includes('chat_id')); return this },
+    eq(k, v) { filters.push([k,v]); return this },
+    order() { return { data: [] } },
+  })
+  const { GET } = load('app/api/documents/list/route.ts', { ...deps,
+    '@/lib/workspace': { ...helpers, workspaceEnabled: () => enabled } })
+  const request = { nextUrl: new URL('https://app.test/api/documents/list') }
+  assert.equal((await GET(request)).status, 200)
+  assert.deepEqual(filters, [['user_id', state.user.id]])
+  request.nextUrl.searchParams.set('chat_id', queryId)
+  assert.equal((await GET(request)).status, 400)
+  enabled = true
+  assert.equal((await GET(request)).status, 200)
+  assert.deepEqual(filters.slice(-2), [['user_id', uid], ['chat_id', queryId]])
+})
+
 test('Confirmation email returns to login without setting a session, including across browsers', async () => {
   const { NextRequest } = require('next/server')
   const template = fs.readFileSync('supabase/emails/confirm-signup.html', 'utf8')

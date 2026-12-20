@@ -1,5 +1,7 @@
 # ResearchAI in plain English
 
+**Workspace Phase 1 is prepared locally.** The current screens stay unchanged. Projects, chats and per-chat file limits are behind a disabled setting. The [workspace guide](workspace.md) explains the future migration and how older documents and answers are kept. No live SQL is due now.
+
 Upload a text-based PDF, TXT or Markdown file. Once the document is ready, choose how to explore it.
 
 - **Generate Insights** creates an overview with a summary, main purpose, specific objectives, findings and possible interpretations. The app checks that each purpose and objective appears in the selected passages. If it cannot find a statement, it says so. Open **What will I get?** above the button to preview the sections for free.

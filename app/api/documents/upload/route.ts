@@ -10,6 +10,7 @@ import { extractTextFromFile, validateFileSize } from '@/lib/ai/document-process
 import { indexDocument } from '@/lib/ai/rag-pipeline'
 import { PLAN_LIMITS } from '@/types'
 import { checkDueAccess } from '@/lib/monthly-events'
+import { isWorkspaceId, workspaceEnabled } from '@/lib/workspace'
 
 const BUCKET = 'documents'
 
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Read the small JSON message from the browser
-    let body: { storagePath?: string; filename?: string }
+    let body: { storagePath?: string; filename?: string; chat_id?: string }
     try {
       body = await request.json()
     } catch {
@@ -53,6 +54,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid file path' }, { status: 400 })
     }
 
+    const chatId = body.chat_id
+    if (chatId !== undefined) {
+      if (!workspaceEnabled() || !isWorkspaceId(chatId)) {
+        await removeStoredFile(storagePath)
+        return NextResponse.json({ error: 'Chat unavailable.' }, { status: 400 })
+      }
+      const { data: chat, error } = await supabase.from('chats').select('id')
+        .eq('id', chatId).eq('user_id', user.id).maybeSingle()
+      if (error || !chat) {
+        await removeStoredFile(storagePath)
+        return NextResponse.json({ error: 'Chat unavailable.' }, { status: error ? 503 : 404 })
+      }
+    }
+
     // Load user profile
     if (!await checkDueAccess(adminSupabase, user.id)) {
       await removeStoredFile(storagePath)
@@ -70,11 +85,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Count active documents (exclude errors)
-    const { count } = await supabase
+    let active = supabase
       .from('documents')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', user.id)
       .in('status', ['processing', 'ready'])
+    if (chatId) active = active.eq('chat_id', chatId)
+    const { count, error: countError } = await active
+    if (countError) {
+      await removeStoredFile(storagePath)
+      return NextResponse.json({ error: 'Could not check the document limit.' }, { status: 503 })
+    }
 
     const maxDocs = PLAN_LIMITS[profile.plan].max_documents
     if ((count || 0) >= maxDocs) {
@@ -156,6 +177,7 @@ export async function POST(request: NextRequest) {
       .from('documents')
       .insert({
         user_id: user.id,
+        ...(chatId ? { chat_id: chatId } : {}),
         title: title.slice(0, 200),
         original_filename: filename,
         file_type: fileExt as 'pdf' | 'txt' | 'md',
@@ -169,6 +191,10 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (docErr || !doc) {
+      if (docErr?.code === '23514' || docErr?.code === '23503') {
+        await removeStoredFile(storagePath)
+        return NextResponse.json({ error: 'Chat unavailable or document limit reached.' }, { status: 409 })
+      }
       throw new Error(`Failed to create document record: ${docErr?.message}`)
     }
 

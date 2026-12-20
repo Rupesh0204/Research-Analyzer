@@ -8,6 +8,7 @@ import { extractDataInsights } from '@/lib/ai/data-insights'
 import { extractReferences } from '@/lib/ai/references'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
 import { checkDueAccess } from '@/lib/monthly-events'
+import { isWorkspaceId, workspaceEnabled } from '@/lib/workspace'
 
 const insightsQuery = 'Summarize the research purpose, specific objectives, main findings, supporting evidence and limitations of this document.'
 
@@ -86,7 +87,10 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { mode, document_id } = body
+    const { mode, document_id, chat_id } = body
+    if (chat_id !== undefined && (!workspaceEnabled() || !isWorkspaceId(chat_id))) {
+      return NextResponse.json({ error: 'Chat unavailable.' }, { status: 400 })
+    }
     // Older clients omit mode and still receive the original structured report.
     if (mode !== undefined && mode !== 'insights' && mode !== 'custom') {
       return NextResponse.json({ error: 'Unknown research mode' }, { status: 400 })
@@ -114,6 +118,7 @@ export async function POST(request: NextRequest) {
     const documentQuery = mode === 'insights'
       ? documents.select('status, raw_text, file_type, storage_path')
       : documents.select('status')
+    if (chat_id) documentQuery.eq('chat_id', chat_id)
 
     const [{ data: profile, error: profileError }, { data: document, error: docError }] = await Promise.all([
       supabase.from('profiles').select('plan, credits, total_queries')
@@ -147,6 +152,7 @@ export async function POST(request: NextRequest) {
       .insert({
         user_id: user.id,
         document_id,
+        ...(chat_id ? { chat_id } : {}),
         query: query.trim(),
         status: 'processing',
         credits_used: 0,

@@ -6,6 +6,16 @@ html, body {
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
 }
+.maintenance-notice {
+  padding: 8px 16px;
+  border-bottom: 1px solid #594324;
+  background: #302619;
+  color: #ffdb99;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 13px;
+  line-height: 1.5;
+}
 ::-webkit-scrollbar { width: 5px; }
 ::-webkit-scrollbar-track { background: #1a1a1d; }
 ::-webkit-scrollbar-thumb { background: #3a3a3f; border-radius: 99px; }

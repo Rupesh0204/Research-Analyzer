@@ -10,6 +10,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
+        <div className="maintenance-notice" role="note">
+          A few features are under maintenance. If something doesn’t work, please try again later.
+        </div>
         {children}
         <Toaster
           position="bottom-right"

@@ -2,6 +2,8 @@ import DashLayout from '@/components/DashLayout'
 import { createServerSupabase, getOrCreateProfile } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { workspaceEnabled } from '@/lib/workspace'
+import { trackOperation } from '@/lib/operations'
 
 export const metadata = { title: 'Dashboard' }
 
@@ -10,40 +12,42 @@ export default async function DashboardPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const [profile, { data: docs }, { data: queries }] = await Promise.all([
+  const finish = trackOperation('dashboard.load')
+  const workspace = workspaceEnabled()
+  const [profile, { count: readyDocs, error: docError }, { data: queries, error: queryError }] = await Promise.all([
     getOrCreateProfile(supabase, user),
-    supabase.from('documents').select('id,title,status,file_type').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
-    supabase.from('research_queries').select('id,query,status,confidence_score:result->confidence_score,model_used').eq('user_id', user.id).order('created_at', { ascending: false }).limit(6),
+    supabase.from('documents').select('id', { head: true, count: 'exact' }).eq('user_id', user.id).eq('status', 'ready'),
+    supabase.from('research_queries').select('id,query,status,mode:result->>mode,confidence_score:result->confidence_score,model_used').eq('user_id', user.id).order('created_at', { ascending: false }).limit(6),
   ])
 
+  finish(!profile || docError || queryError ? 503 : 200)
   if (!profile) redirect('/login')
 
   const maxDocs = profile.plan === 'premium' ? 3 : 1
   const maxCred = profile.plan === 'premium' ? 50 : 10
   const credPct = Math.min(100, Math.round((profile.credits / maxCred) * 100))
-  const readyDocs = (docs || []).filter((d: any) => d.status === 'ready').length
-  const doneQ = (queries || []).filter((q: any) => q.status === 'completed')
-  const avgConf = doneQ.length > 0
-    ? Math.round(doneQ.reduce((s: number, q: any) => s + (q.confidence_score || 0), 0) / doneQ.length * 100)
-    : 0
+  const freeSlots = Math.max(0, maxDocs - (readyDocs || 0))
+  const scores = (queries || []).flatMap(q => q.status === 'completed' && q.mode !== 'custom' &&
+    typeof q.confidence_score === 'number' ? [q.confidence_score] : [])
+  const avgConf = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * 100) : null
 
   const card: React.CSSProperties = { background: '#1a1a1d', border: '1px solid #2e2e34', borderRadius: 12, padding: 20 }
 
   return (
   <DashLayout profile={profile}>
-    <div style={{ padding: 32, maxWidth: 960, margin: '0 auto' }}>
+    <div className="research-page" style={{ maxWidth: 960 }}>
 
         <h1 style={{ fontSize: 26, fontWeight: 700, marginBottom: 4 }}>
           Welcome back, <span style={{ color: '#f59e0b' }}>{profile.full_name?.split(' ')[0] || profile.email.split('@')[0]}</span> 👋
         </h1>
         <p style={{ color: '#9898a0', fontSize: 14, marginBottom: 28 }}>Your AI research workspace</p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 24 }}>
+        <div className="dashboard-stats" style={{ display: 'grid', gap: 14, marginBottom: 24 }}>
           {[
             { label: 'Credits Left', value: profile.credits, sub: profile.plan === 'premium' ? 'Available balance' : `${credPct}% of ${maxCred}`, color: credPct <= 20 ? '#ef4444' : '#f59e0b' },
-            { label: 'Documents', value: `${readyDocs}/${maxDocs}`, sub: 'indexed', color: '#f1f1f3' },
+            { label: 'Documents', value: readyDocs ?? '—', sub: docError ? 'Count unavailable' : 'Indexed papers', color: '#f1f1f3' },
             { label: 'Total Queries', value: profile.total_queries, sub: 'all time', color: '#f1f1f3' },
-            { label: 'Avg Confidence', value: avgConf > 0 ? `${avgConf}%` : '—', sub: avgConf > 0 ? 'across queries' : 'run a query', color: avgConf >= 75 ? '#22c55e' : avgConf > 0 ? '#f59e0b' : '#606068' },
+            { label: 'Avg Confidence', value: avgConf !== null ? `${avgConf}%` : '—', sub: 'Recent scored reports', color: avgConf >= 75 ? '#22c55e' : '#f59e0b' },
           ].map(s => (
             <div key={s.label} style={card}>
               <div style={{ fontSize: 11, color: '#606068', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>{s.label}</div>
@@ -54,7 +58,7 @@ export default async function DashboardPage() {
         </div>
 
         <div style={{ ...card, marginBottom: 24 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <span style={{ fontWeight: 600, fontSize: 14 }}>Credit Usage</span>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               <span style={{ fontSize: 12, color: '#9898a0', fontFamily: 'monospace' }}>{profile.credits}{profile.plan === 'free' && '/' + maxCred} remaining</span>
@@ -66,13 +70,13 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+        <div className="dashboard-columns" style={{ display: 'grid', gap: 20 }}>
           <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid #2e2e34', display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ fontWeight: 600, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#9898a0' }}>Recent Queries</span>
               <Link href="/history" style={{ fontSize: 12, color: '#f59e0b' }}>View all →</Link>
             </div>
-            {!queries || queries.length === 0 ? (
+            {queryError ? <p role="alert" style={{ padding: 20 }}>Recent questions could not load. Refresh to try again.</p> : !queries || queries.length === 0 ? (
               <div style={{ padding: '40px 20px', textAlign: 'center', color: '#606068' }}>
                 <div style={{ fontSize: 32, marginBottom: 8 }}>🔍</div>
                 <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 12 }}>No queries yet</div>
@@ -99,7 +103,9 @@ export default async function DashboardPage() {
               </div>
               <div style={{ padding: 12 }}>
                 {[
-                  { href: '/documents', emoji: '📄', label: 'Upload Document', sub: `${maxDocs - readyDocs} slot${maxDocs - readyDocs !== 1 ? 's' : ''} free`, disabled: readyDocs >= maxDocs },
+                  { href: workspace ? '/workspace' : '/documents', emoji: '📄', label: workspace ? 'Open Workspace' : 'Upload Document',
+                    sub: workspace ? `Up to ${maxDocs} file${maxDocs === 1 ? '' : 's'} per chat` : docError ? 'View documents' : `${freeSlots} slot${freeSlots === 1 ? '' : 's'} free`,
+                    disabled: !workspace && !docError && freeSlots === 0 },
                   { href: '/documents', emoji: '🧠', label: 'Research Query', sub: `${profile.credits} credits left`, disabled: profile.credits <= 0 },
                   { href: '/history', emoji: '📋', label: 'View History', sub: `${profile.total_queries} total`, disabled: false },
                 ].map(a => (
@@ -121,7 +127,7 @@ export default async function DashboardPage() {
                   {profile.plan.toUpperCase()}
                 </span>
               </div>
-              {(profile.plan === 'premium' ? [profile.credits + ' credits available','3 documents','AI analysis','Export reports'] : ['10 credits','1 document','AI analysis','Basic reports']).map(f => (
+              {[profile.credits + ' credits available', maxDocs + (maxDocs === 1 ? ' document' : ' documents') + (workspace ? ' per chat' : ''), 'AI analysis', 'Export reports'].map(f => (
                 <div key={f} style={{ fontSize: 13, color: '#9898a0', padding: '3px 0', display: 'flex', gap: 8 }}><span style={{ color: '#f59e0b' }}>✓</span>{f}</div>
               ))}
               {profile.plan === 'free' && <Link href="/upgrade" style={{ display: 'block', textAlign: 'center', padding: '9px', background: '#f59e0b', color: '#000', borderRadius: 8, fontWeight: 700, fontSize: 13, marginTop: 14 }}>Upgrade to Premium →</Link>}

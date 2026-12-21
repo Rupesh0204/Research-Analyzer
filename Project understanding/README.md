@@ -1,5 +1,7 @@
 # ResearchAI in plain English
 
+**Phase 8.** See [the architecture, demo and interview guide](portfolio.md) and the [deployment checks](deployment.md). History now loads compact records and opens one full report on demand. This avoids sending long references and tables for every item in the list.
+
 **Phase 7 is postponed.** The project uses the normal Next.js build again. Run `npm test` and `npm run build` locally before publishing. The daily billing schedule remains in `vercel.json`. Keep the checkout, webhook and cron secrets distinct even though deployment no longer checks them.
 
 **Maintenance notice.** The shared layout in `app/layout.tsx` shows a short message above every page. It leaves all features available. The colors and spacing are in `app/globals.css`. The workspace adjusts to the message height so the chat controls stay visible.
@@ -25,7 +27,7 @@ Generate Insights also copies the paper's reference list from the saved text. Op
 
 **Checking a report** - Select a number in brackets to open the supporting quote beside a statement. Select it again to close the quote. Passage numbers refer to the excerpts used for that answer, not PDF pages. New reports warn you if the app dropped a statement during its evidence checks. Older reports keep their original citations.
 
-Both AI answers use up to five passages, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
+Both answer types use up to five passages per selected paper, so they can miss details in longer papers. Check citations against the original. The confidence score is an AI estimate. Reopen saved answers in History or export them as TXT or JSON.
 
 **Credits and limits** - Each successful request costs one credit. Free has 10 credits and one file up to 5 MB. Premium allows three files up to 20 MB each. The dashboard and sidebar show the full Premium balance even when it exceeds 50.
 
@@ -46,7 +48,7 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | File | What it does |
 |---|---|
 | layout.tsx, globals.css | RootLayout wraps every page and displays pop-up messages. The CSS supplies shared styling. |
-| page.tsx | Home introduces the product and links to sign-in and registration. |
+| page.tsx | Home introduces the product, shows features available under the workspace setting and links to sign-in and registration. Test payment guidance stays on Upgrade. |
 | signup/page.tsx | handleSignup opens InboxCard when Supabase requires confirmation. An immediate session still opens the dashboard. |
 | login/page.tsx | handleLogin signs you in. Unconfirmed accounts can request a new email. |
 | components/SignupConfirmation.tsx and its CSS module | InboxCard shows the registered address. ResendButton waits between requests. ConfirmationNotice explains success or a failed link. |
@@ -55,13 +57,13 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | supabase/emails/confirm-signup.html | After deploying /auth/confirm, use this version instead to confirm and return to login. Set the Supabase Site URL to the published origin without a trailing slash and allow the full /auth/confirm redirect URL. |
 | reset-password/page.tsx | ResetPasswordPage and handleReset send a recovery link. |
 | auth/callback/route.ts | GET exchanges the email code for a login session. Recovery goes to Settings so you can change the password. |
-| dashboard/page.tsx | DashboardPage shows credit usage, files, recent questions and confidence scores. |
+| dashboard/page.tsx | DashboardPage counts all ready documents without fetching their contents. It displays the per-chat limit when enabled and averages scored reports among the six recent queries. |
 | documents/page.tsx | Page loads your files and plan limits without downloading every paper's text. |
 | history/page.tsx | Page loads your profile and recent queries together. It checks for an extra row to see whether older queries are available. |
 | settings/page.tsx | Page loads your account. billingFor finds only your monthly plan and combines its payments with older purchases. |
 | admin/feedback/page.tsx | Page checks the configured administrator ID and shows 25 ratings and suggestions per page. It leaves out user identities, papers and answers. |
 | upgrade/page.tsx | Page loads your plan, checkout mode and price. It hides monthly checkout when Razorpay cannot confirm the offer. |
-| dashboard, documents, history, settings and upgrade / loading.tsx | Each Loading function shows PageSkeleton while data arrives. Otherwise the wait has no placeholder. |
+| dashboard, documents, history, settings, workspace and upgrade / loading.tsx | Each route shows PageSkeleton while data arrives. Otherwise the wait has no placeholder. |
 | error.tsx, not-found.tsx | Error offers recovery when a screen fails. NotFound handles missing addresses. |
 
 ### Interactive parts in components/
@@ -69,13 +71,15 @@ The page files below are under `app/`. Each row explains what you would lose if 
 | File | What it does |
 |---|---|
 | DashLayout.tsx, DashSidebar.tsx | DashLayout puts navigation beside each screen. DashSidebar shows links and credits. logout signs you out. |
-| PageSkeleton.tsx | PageSkeleton draws the temporary loading screen shared by five pages. |
+| PageSkeleton.tsx | PageSkeleton shows a loading status, hides the placeholder sidebar on small screens and respects reduced motion. |
 | DocumentsPage.tsx | DocumentsPage selects files. fmtBytes displays size and StatusDot shows readiness. onDrop uploads, retryDoc restarts failed processing and deleteDoc removes a file. |
 | ReportEvidence.tsx | CitedText opens a supporting quote next to a claim. ReportEvidence lists the numbered passages under Sources. |
 | CustomAnswer.tsx | CustomAnswer displays the answer and expandable quotes in Documents and History. Copy takes only the answer. Older answers keep their saved quotes. |
 | ResearchPanel.tsx | The expandable guide explains the report without contacting the AI. submit sends your choice. New results receive focus so you can start reading immediately. |
 | ResultView.tsx, ResultView.module.css | ResultView displays both new and saved results. The section buttons organize reports and copy puts text on the clipboard. The CSS sets the layout, spacing and keyboard focus styles. |
-| HistoryView.tsx | HistoryView searches, filters and opens saved answers. loadOlder adds earlier queries without repeating IDs or clearing filters. |
+| HistoryView.tsx | HistoryView searches and filters saved answers. loadOlder adds earlier queries. SavedAnswer fetches one report, stops loading when closed and offers Retry on failure. |
+| ../lib/history.ts and ../app/api/queries/history/route.ts | historyPage reads list fields and one extra row for pagination. GET checks the account before returning a page or one saved answer. Older API callers can still request full pages. |
+| ../lib/operations.ts | trackOperation starts a timer. Calling finish records the operation, duration and status for the dashboard, History or research generation. |
 | ExportButtons.tsx | ExportButtons offers TXT and JSON. download checks the response before saving a file so errors appear on screen. |
 | SettingsView.tsx | SettingsView shows your profile, payments and suggestions. cancel asks for confirmation before stopping autopay. saveName, changePw and deleteAccount handle account changes. |
 | FeedbackForm.tsx | FeedbackForm reads a saved rating when a result opens. submit saves a new or edited rating, or a general suggestion from Settings. |

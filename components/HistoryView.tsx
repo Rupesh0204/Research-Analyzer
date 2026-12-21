@@ -1,11 +1,34 @@
 'use client'
 import ResultView from '@/components/ResultView'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import ExportButtons from '@/components/ExportButtons'
-import type { ResearchQuery } from '@/types'
+import type { ResearchResult } from '@/types'
+import type { HistoryEntry as Query } from '@/lib/history'
 
-type Query = Omit<ResearchQuery, 'user_id' | 'document_id' | 'credits_used'>
+function SavedAnswer({ query }: { query: Query }) {
+  const [result, setResult] = useState<ResearchResult | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    setFailed(false)
+    fetch('/api/queries/history?id=' + encodeURIComponent(query.id), { cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error()
+        const data = await response.json()
+        if (!data.result) throw new Error()
+        if (!controller.signal.aborted) setResult(data.result)
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [query.id, attempt])
+  if (failed) return <div className="history-controls" role="alert">
+    Could not open this report. <button onClick={() => setAttempt(n => n + 1)}>Retry</button>
+  </div>
+  if (!result) return <p role="status">Loading saved answer…</p>
+  return <ResultView result={result} qId={query.id} model={query.model_used} ms={query.processing_time_ms} />
+}
 
 export default function HistoryView({ queries: initial, hasMore = false }: { queries: Query[]; hasMore?: boolean }) {
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -32,7 +55,7 @@ export default function HistoryView({ queries: initial, hasMore = false }: { que
   async function loadOlder() {
     setLoading(true)
     try {
-      const response = await fetch('/api/queries/history?limit=25&offset=' + offset, { cache: 'no-store' })
+      const response = await fetch('/api/queries/history?view=list&limit=25&offset=' + offset, { cache: 'no-store' })
       if (!response.ok) throw new Error()
       const page: { queries: Query[]; hasMore: boolean } = await response.json()
       const seen = new Set(queries.map(q => q.id))
@@ -131,7 +154,7 @@ export default function HistoryView({ queries: initial, hasMore = false }: { que
           {expanded === q.id && (
             <div style={{ borderTop: '1px solid #2e2e34', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
               {q.result ? (
-                <ResultView result={q.result} qId={q.id} model={q.model_used} ms={q.processing_time_ms} />
+                <SavedAnswer key={q.id} query={q} />
               ) : q.status === 'pending' || q.status === 'processing' ? (
                 <p>Still processing. Refresh to check again.</p>
               ) : (

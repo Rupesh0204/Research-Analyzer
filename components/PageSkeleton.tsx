@@ -10,13 +10,13 @@ const pulse: React.CSSProperties = {
 
 export default function PageSkeleton() {
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: '#0f0f11' }}>
+    <div className="page-skeleton" role="status" aria-label="Loading page" style={{ display: 'flex', minHeight: '100vh', background: '#0f0f11' }}>
       <aside style={{ width: 240, flexShrink: 0, background: '#131316', borderRight: '1px solid #2e2e34' }} />
       <main style={{ flex: 1, minWidth: 0, padding: 32 }}>
         <div style={{ maxWidth: 960, margin: '0 auto' }}>
           <div style={{ ...pulse, height: 30, width: 260, marginBottom: 12 }} />
           <div style={{ ...pulse, height: 14, width: 180, marginBottom: 28 }} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 24 }}>
+          <div className="dashboard-stats" style={{ display: 'grid', gap: 14, marginBottom: 24 }}>
             {[0, 1, 2, 3].map((i) => (
               <div key={i} style={{ ...pulse, height: 96 }} />
             ))}

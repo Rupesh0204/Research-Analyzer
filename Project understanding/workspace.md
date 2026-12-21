@@ -4,7 +4,7 @@
 
 The app currently stores files in Storage, text and embeddings in Postgres, and each question and answer together in research_queries. History, Copy, exports, feedback and credits use the same query ID. We keep those IDs and reuse the answers as chat messages. No second copy of the paper or AI response is needed.
 
-**Rollout is deferred.** Leave WORKSPACE_ENABLED unset or false. The new routes stay off and existing screens use their original database columns. The workspace SQL is deliberately separate from the existing billing release. After Phases 1–6, stop for review before the live migration and Phase 7. No CI/CD or deployment setup is part of this phase.
+**Rollout setting.** For a new installation leave WORKSPACE_ENABLED unset or false until the separate workspace migration is verified. Keep existing working deployments enabled. Phase 8 needs no extra migration. CI/CD remains postponed.
 
 ## How data fits together
 

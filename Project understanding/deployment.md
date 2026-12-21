@@ -28,3 +28,13 @@ The files are prepared locally. Publishing code alone cannot create database tab
 6. Decide the expiry policy and confirm the monthly price and cycle count. Only after test approval, configure the matching live keys, live plan and live webhook, then enable RAZORPAY_ALLOW_LIVE and redeploy. Never use a test subscription as a live one. Keep environments separate.
 
 If a deployment fails, keep the database and payment records intact. Reconcile open mandates with Razorpay before changing payment modes or rolling back. Disabling a flag does not cancel existing mandates.
+
+## Phase 8 verification on the published site
+
+These changes require no new environment variables, SQL or monitoring account. Keep the ordinary Next.js build. CI/CD is postponed. Separately review the earlier duplicate billing secret warning and plan an upgrade from Next.js 14.2.5.
+
+1. Confirm that the intended commit is Ready on Vercel. Check the homepage and maintenance notice, then sign in. The Workspace link depends on the existing workspace setting.
+2. At phone, tablet and desktop widths, check navigation, dashboard cards, Settings, Upgrade and History. Confirm controls remain reachable with the keyboard. Test a narrow chat with three papers and scroll the comparison.
+3. In History, check filters and older pages. Open one saved answer, confirm citations and export it. With the browser offline, open another saved answer, then reconnect and press Retry. Opening a saved report should use no credits.
+4. In the project's Vercel runtime logs, filter for `researchai.operation`. Look for `dashboard.load`, `history.list`, `history.open` and `research.generate`. The fields are `operation`, `status` and `duration_ms`. These are server timings. Streaming research reports the internal result status even when the progress stream already opened.
+5. Investigate repeated 5xx responses and unusually slow requests. The logs do not send alerts or measure browser rendering. Never share raw logs containing private request details.

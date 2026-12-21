@@ -10,6 +10,7 @@ declare global { interface Window { Razorpay: any } }
 interface Profile { email: string; full_name: string | null; plan: string }
 
 interface Props {
+  workspace: boolean
   profile: Profile
   monthly: boolean
   offer: Offer | null
@@ -17,7 +18,7 @@ interface Props {
   testMode: boolean
 }
 
-export default function UpgradeView({ profile, monthly, offer, oneTimeAmount, testMode }: Props) {
+export default function UpgradeView({ profile, monthly, offer, oneTimeAmount, testMode, workspace }: Props) {
   const [loading, setLoading] = useState(false)
   const [confirmation, setConfirmation] = useState<Record<string, string> | null>(null)
   const router = useRouter()
@@ -91,7 +92,7 @@ export default function UpgradeView({ profile, monthly, offer, oneTimeAmount, te
   )
 
   return (
-    <div style={{ padding: 28, maxWidth: 680, margin: '0 auto' }}>
+    <div className="research-page" style={{ maxWidth: 680 }}>
       <h1 style={{ fontSize: 24, fontWeight: 700, marginBottom: 4 }}>
         {profile.plan === 'premium' ? '★ You\'re on Premium!' : 'Upgrade to Premium'}
       </h1>
@@ -108,7 +109,7 @@ export default function UpgradeView({ profile, monthly, offer, oneTimeAmount, te
             {profile.plan === 'free' && <span style={{ fontSize: 10, fontWeight: 700, fontFamily: 'monospace', padding: '2px 7px', borderRadius: 99, background: '#1e1e22', color: '#9898a0', border: '1px solid #2e2e34' }}>CURRENT</span>}
           </div>
           <div style={{ fontSize: 34, fontWeight: 800, marginBottom: 16 }}>₹0</div>
-          {['10 credits', '1 document', 'AI analysis', 'Basic reports'].map(feat)}
+          {['10 starting credits', workspace ? '1 file per chat' : '1 document', 'Up to 5 MB per file', 'AI analysis and reports'].map(feat)}
         </div>
 
         {/* Premium */}
@@ -130,7 +131,8 @@ export default function UpgradeView({ profile, monthly, offer, oneTimeAmount, te
             </>
           ))}
           {[...(profile.plan === 'free' ? [monthly ? '50 credits added per paid month' : '50 credits'] : []),
-            '3 documents', 'AI analysis', 'Export .json / .txt', 'Priority access'].map(feat)}
+            workspace ? '3 files per chat' : '3 documents', 'Up to 20 MB per file',
+            workspace ? 'Compare papers in one report' : 'AI analysis', 'Export JSON or TXT'].map(feat)}
           {confirmation && <p role="status">Confirmation pending. Check again without paying twice.</p>}
           {profile.plan === 'free' && (
             <button onClick={handleUpgrade} disabled={loading || unavailable}

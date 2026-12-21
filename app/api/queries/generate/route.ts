@@ -10,6 +10,7 @@ import { recentTurns } from '@/lib/ai/chat-context'
 import { runRAGPipeline } from '@/lib/ai/rag-pipeline'
 import { checkDueAccess } from '@/lib/monthly-events'
 import { isWorkspaceId, workspaceEnabled } from '@/lib/workspace'
+import { trackOperation } from '@/lib/operations'
 
 const insightsQuery = 'Summarize the research purpose, specific objectives, main findings, supporting evidence and limitations of this document.'
 
@@ -95,7 +96,13 @@ function combinedEvidence(items: Awaited<ReturnType<typeof paperEvidence>>[]) {
 // Send progress only until validation and persistence have finished. A closed
 // browser must never turn a successful save into a failed, refunded request.
 export async function POST(request: NextRequest) {
-  if (request.headers.get('accept') !== 'application/x-ndjson') return generate(request)
+  const finish = trackOperation('research.generate')
+  const run = async (progress?: (message: string) => void) => {
+    const response = await generate(request, progress)
+    finish(response.status)
+    return response
+  }
+  if (request.headers.get('accept') !== 'application/x-ndjson') return run()
   const encoder = new TextEncoder()
   const stream = new ReadableStream({
     async start(controller) {
@@ -103,7 +110,7 @@ export async function POST(request: NextRequest) {
         if (controller.desiredSize !== null) controller.enqueue(encoder.encode(JSON.stringify(value) + '\n'))
       }
       try {
-        const response = await generate(request, progress => send({ progress }))
+        const response = await run(progress => send({ progress }))
         send(await response.json())
       } catch {
         send({ error: 'Connection interrupted. Check History before retrying.' })

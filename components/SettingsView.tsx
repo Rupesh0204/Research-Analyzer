@@ -71,7 +71,7 @@ export default function SettingsView({ profile, transactions, admin, subscriptio
   const btn: React.CSSProperties = { padding: '9px 20px', background: '#f59e0b', color: '#000', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }
 
   return (
-    <div style={{ padding: 28, maxWidth: 600, margin: '0 auto' }}>
+    <div className="research-page" style={{ maxWidth: 600 }}>
       <h1 style={{ fontSize: 24, fontWeight: 700, marginBottom: 4 }}>Settings</h1>
       <p style={{ color: '#9898a0', fontSize: 13, marginBottom: 24 }}>Manage your account</p>
 
@@ -96,7 +96,7 @@ export default function SettingsView({ profile, transactions, admin, subscriptio
       <div style={sec}>
         <div style={secH}>Account Overview</div>
         <div style={secB}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(110px,100%),1fr))', gap: 10, marginBottom: 16 }}>
             {[
               { l: 'Plan', v: profile.plan === 'premium' ? '★ Premium' : 'Free', c: profile.plan === 'premium' ? '#f59e0b' : '#f1f1f3' },
               { l: 'Credits', v: profile.credits, c: '#f59e0b' },

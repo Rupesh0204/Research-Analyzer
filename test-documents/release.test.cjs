@@ -122,6 +122,7 @@ test('Workspace restricts papers before charging and streams one saved answer fo
     },
   }
   const { POST } = load('app/api/queries/generate/route.ts', {
+    '@/lib/operations': load('lib/operations.ts'),
     '@/lib/supabase/server': { createServerSupabase: () => db, createAdminSupabase: () => db },
     '@/lib/workspace': { ...load('lib/workspace.ts'), workspaceEnabled: () => true },
     '@/lib/monthly-events': { checkDueAccess: async () => true },
@@ -511,6 +512,116 @@ function setup() {
   }
   return { state, db, events, deps }
 }
+
+test('History requests only list fields, keeps paper names and detects another page', async () => {
+  const { historyPage } = load('lib/history.ts', { './query-document': load('lib/query-document.ts') })
+  const { createClient } = require('@supabase/supabase-js')
+  const db = createClient('https://offline.invalid', 'offline', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: async url => {
+      const params = new URL(url).searchParams
+      assert.equal(params.get('user_id'), 'eq.' + uid)
+      assert.equal(params.get('offset'), '25')
+      assert.equal(params.get('limit'), '3')
+      assert.equal(params.get('order'), 'created_at.desc,id.desc')
+      assert.ok(!params.get('select').split(',').includes('result'))
+      assert.match(params.get('select'), /result->papers/)
+      return Response.json([
+        { id: queryId, mode: 'insights', status: 'completed', topic: 'Solar', confidence_score: 0,
+          papers: [{ title: 'Solar' }, { title: 'Wind' }], documents: [{ title: 'Solar' }] },
+        { id: 'failed', status: 'error', documents: null },
+        { id: 'next' },
+      ])
+    } },
+  })
+  const page = await historyPage(db, uid, 25, 2)
+  assert.equal(page.hasMore, true)
+  assert.equal(page.queries.length, 2)
+  assert.equal(page.queries[0].documents.title, 'Solar')
+  assert.equal(page.queries[0].result.papers[1].title, 'Wind')
+  assert.equal(page.queries[0].result.confidence_score, 0)
+  assert.equal(page.queries[1].result, null)
+})
+
+test('Saved answers are private, authenticated, scoped to their owner and fetched individually', async () => {
+  const { state, deps } = setup()
+  const { GET } = load('app/api/queries/history/route.ts', {
+    ...deps, '@/lib/query-document': load('lib/query-document.ts'), '@/lib/history': {},
+    '@/lib/workspace': load('lib/workspace.ts'), '@/lib/operations': load('lib/operations.ts'),
+  })
+  const get = id => GET({ url: 'https://offline.invalid/api/queries/history?id=' + id })
+  assert.equal((await get('invalid')).status, 400)
+  assert.equal((await get(queryId)).status, 404)
+  state.report = { result: { summary: 'Original', citations: [{ text: 'Source' }] } }
+  const response = await get(queryId)
+  assert.deepEqual(state.filters.research_queries, { id: queryId, user_id: uid })
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  assert.deepEqual(await response.json(), state.report)
+  state.user = null
+  assert.equal((await get(queryId)).status, 401)
+})
+
+test('Monitoring records only the operation, duration and status and groups errors separately', t => {
+  const { trackOperation } = load('lib/operations.ts')
+  const events = []
+  for (const level of ['info', 'warn', 'error']) {
+    t.mock.method(console, level, line => events.push([level, JSON.parse(line)]))
+  }
+  for (const status of [200, 404, 503]) trackOperation('history.open')(status)
+  assert.deepEqual(events.map(([level]) => level), ['info', 'warn', 'error'])
+  for (const [, event] of events) {
+    assert.deepEqual(Object.keys(event).sort(), ['duration_ms', 'event', 'operation', 'status'])
+    assert.equal(event.operation, 'history.open')
+    assert.ok(event.duration_ms >= 0)
+  }
+})
+
+test('Dashboard uses an exact count and shows per-chat limits even with many uploaded papers', async () => {
+  const { state, db, deps } = setup()
+  db.from = table => ({
+    select(fields, options) {
+      if (table === 'documents') assert.deepEqual(options, { head: true, count: 'exact' })
+      return this
+    },
+    eq(name, value) {
+      if (name === 'user_id') assert.equal(value, state.user.id)
+      return name === 'status' ? { count: 17 } : this
+    },
+    order() { return this },
+    limit() { return { data: [
+      { id: 'a', status: 'completed', mode: 'custom', confidence_score: 1 },
+      { id: 'b', status: 'completed', mode: 'insights', confidence_score: 0.7 },
+    ] } },
+  })
+  deps['@/lib/supabase/server'].getOrCreateProfile = async () => ({
+    full_name: 'Local', plan: 'premium', credits: 60, total_queries: 2,
+  })
+  const view = load('app/dashboard/page.tsx', {
+    ...deps, '@/components/DashLayout': ({ children }) => children, 'next/link': 'a',
+    '@/lib/workspace': { workspaceEnabled: () => true }, '@/lib/operations': load('lib/operations.ts'),
+  }).default
+  const html = renderToStaticMarkup(await view())
+  assert.match(html, />17</)
+  assert.match(html, />70%</)
+  assert.match(html, /Up to 3 files per chat/)
+  assert.match(html, /href="\/workspace"/)
+  assert.doesNotMatch(html, /-14 slots/)
+})
+
+test('Home and loading screens describe available features without exposing payment test data', () => {
+  for (const enabled of [true, false]) {
+    const home = load('app/page.tsx', { 'next/link': 'a', '@/lib/workspace': { workspaceEnabled: () => enabled } }).default
+    const html = renderToStaticMarkup(React.createElement(home))
+    assert.equal(html.includes('Compare studies'), enabled)
+    assert.doesNotMatch(html, /Test card|CVV|OTP/)
+  }
+  const skeleton = load('components/PageSkeleton.tsx').default
+  assert.match(renderToStaticMarkup(React.createElement(skeleton)), /aria-label="Loading page"/)
+  const error = load('app/error.tsx').default
+  const html = renderToStaticMarkup(React.createElement(error, { error: { message: 'Private details', digest: 'ABC' } }))
+  assert.match(html, /Reference ABC/)
+  assert.doesNotMatch(html, /Private details/)
+})
 
 function webhook(secret, type = 'subscription.charged') {
   const body = JSON.stringify({ event: type, created_at: now, payload: { subscription: { entity: { id: 'sub_test' } } } })

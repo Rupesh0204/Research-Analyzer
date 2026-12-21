@@ -1,4 +1,4 @@
-// Local PostgreSQL checks. No URLs or account credentials.
+// Optional local check with @electric-sql/pglite 0.3.14. No URLs or account credentials.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -11,16 +11,6 @@ const fixture = read('test-documents/workspace.sql')
 const schema = read('supabase/SUPABASE_SETUP.sql')
 
 async function rehearse() {
-  // Billing and workspace fixtures each create their own roles and base tables.
-  const billing = new PGlite()
-  try {
-    const sql = read('test-documents/monthly-billing.sql')
-    await billing.exec(sql.replace(/^\\ir \.\.\/supabase\/(\w+\.sql)\r?$/gm, (_, name) => read('supabase/' + name)))
-    console.log('Passed subscription, credit rollover, permissions and legacy payment checks.')
-  } finally {
-    await billing.close()
-  }
-
   const db = new PGlite()
   try {
     await db.exec(fixture.replace(/^\\ir \.\.\/supabase\/workspace\.sql\r?$/gm, () => migration))

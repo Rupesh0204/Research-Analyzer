@@ -20,7 +20,7 @@ The files are prepared locally. Publishing code alone cannot create database tab
 
 ## 3. Publish and verify
 
-1. Run `npm ci` after dependency changes and `npm run verify` before publishing. Use the [Phase 7 checklist](ci-cd.md) for the first push and branch protection. Review and commit the changes yourself.
+1. Run `npm test`, `npx tsc --noEmit`, `npx next lint` and `npm run build`. Review and commit the changes yourself. Push or publish when ready.
 2. Check the production deployment logs and confirm [the daily schedule](../vercel.json) is registered for `/api/billing/reconcile`. It requests the route at 00:15 UTC daily. Confirm successful execution and review any failed count. This job skips work when monthly billing is off.
 3. Sign in as a normal test account. Upload a sample, ask a question, generate insights and verify credits. Reopen History, search, copy and download both formats. Test a failed upload and retry. Compare response times with the earlier deployment.
 4. Save and edit feedback, submit a suggestion in Settings and check the admin review page with the configured admin. Normal accounts should not see it.

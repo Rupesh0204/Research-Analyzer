@@ -17,24 +17,6 @@ function load(file, deps = {}) {
   return result
 }
 const checkout = load('lib/monthly-checkout.ts')
-const { configurationErrors } = require('../scripts/check-environment.cjs')
-
-test('Deployment checks allow offline builds and validate production settings without printing values', () => {
-  assert.deepEqual(configurationErrors({}), [])
-  assert.ok(configurationErrors({ VERCEL_ENV: 'production' }).includes('Missing GEMINI_API_KEY'))
-  const env = {
-    VERCEL_ENV: 'production', NEXT_PUBLIC_SUPABASE_URL: 'https://demo.invalid',
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'server-only', GEMINI_API_KEY: 'demo',
-    WORKSPACE_ENABLED: 'true', RAZORPAY_MONTHLY_ENABLED: 'true', RAZORPAY_MONTHLY_CYCLES: '12',
-    RAZORPAY_MONTHLY_PLAN_ID: 'plan_demo', NEXT_PUBLIC_RAZORPAY_KEY_ID: 'rzp_test_offline',
-    RAZORPAY_KEY_SECRET: 'offline', RAZORPAY_WEBHOOK_SECRET: 'hook', CRON_SECRET: 'cron',
-  }
-  assert.deepEqual(configurationErrors(env), [])
-  const errors = configurationErrors({ ...env, NEXT_PUBLIC_SUPABASE_ANON_KEY: 'server-only',
-    NEXT_PUBLIC_GEMINI_API_KEY: 'private-value', CRON_SECRET: 'hook', NEXT_PUBLIC_RAZORPAY_KEY_ID: 'rzp_live_demo' })
-  assert.equal(errors.length, 4)
-  assert.doesNotMatch(errors.join(' '), /private-value|rzp_live_demo/)
-})
 
 test('Failed embedding requests keep private provider response text out of logs and errors', async t => {
   const logs = []

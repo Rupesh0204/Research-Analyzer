@@ -1,6 +1,6 @@
 # ResearchAI in plain English
 
-**Phase 7 automated checks.** [The CI/CD guide](ci-cd.md) explains how to run the checks, protect the main branch and confirm a Vercel deployment. GitHub and Vercel must run the new configuration after the first push before hosted checks can be confirmed.
+**Phase 7 is postponed.** The project uses the normal Next.js build again. Run `npm test` and `npm run build` locally before publishing. The daily billing schedule remains in `vercel.json`. Keep the checkout, webhook and cron secrets distinct even though deployment no longer checks them.
 
 **Maintenance notice.** The shared layout in `app/layout.tsx` shows a short message above every page. It leaves all features available. The colors and spacing are in `app/globals.css`. The workspace adjusts to the message height so the chat controls stay visible.
 

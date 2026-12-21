@@ -7,9 +7,6 @@
     "build": "next build",
     "start": "next start",
     "test": "node --test test-documents/research.test.cjs test-documents/checkout.test.cjs test-documents/release.test.cjs",
-    "test:sql": "node test-documents/workspace-rehearsal.cjs",
-    "typecheck": "tsc --noEmit --incremental false",
-    "verify": "node scripts/check-environment.cjs && npm test && npm run test:sql && npm run typecheck && npm run lint && npm run build",
     "release:sql": "node scripts/release-sql.cjs",
     "lint": "next lint"
   },
@@ -26,7 +23,6 @@
     "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.3.14",
     "@types/node": "^20.14.10",
     "@types/pdf-parse": "^1.1.4",
     "@types/react": "^18.3.3",

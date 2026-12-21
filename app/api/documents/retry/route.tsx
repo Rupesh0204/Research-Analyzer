@@ -10,6 +10,7 @@ import { checkDueAccess } from '@/lib/monthly-events'
 import { workspaceEnabled } from '@/lib/workspace'
 
 const BUCKET = 'documents'
+class RetryMessage extends Error {}
 const DOC_FIELDS =
   'id, title, original_filename, file_type, file_size, chunk_count, status, created_at'
 
@@ -123,8 +124,8 @@ export async function POST(request: NextRequest) {
             await extractTextFromFile(Buffer.from(await blob.arrayBuffer()), doc.file_type)
           ).trim()
         }
-      } catch (e) {
-        console.error('Retry: could not re-read stored file, using saved text:', e)
+      } catch {
+        console.error('Retry: could not re-read stored file, using saved text')
       }
     }
     if (text.length < 100) {
@@ -137,12 +138,12 @@ export async function POST(request: NextRequest) {
       const saved = backup?.raw_text || ''
       // Earlier uploads kept only the first 50,000 UTF-16 code units.
       if (saved.length === 50_000 && (doc.file_type === 'pdf' || doc.file_size > 50_000)) {
-        throw new Error('The original file is unavailable and the saved text may be incomplete. Please upload it again.')
+        throw new RetryMessage('The original file is unavailable and the saved text may be incomplete. Please upload it again.')
       }
       text = cleanText(saved)
     }
     if (text.length < 100) {
-      throw new Error('No readable text found for this document. Please upload it again.')
+      throw new RetryMessage('No readable text found for this document. Please upload it again.')
     }
 
     // Index it again (clears old chunks, embeds, saves)
@@ -164,7 +165,7 @@ export async function POST(request: NextRequest) {
       message: `Document indexed successfully (${chunkCount} chunks)`,
     })
   } catch (err) {
-    console.error('Document retry error:', err)
+    console.error('Document retry failed', err instanceof Error ? err.name : 'Unknown error')
 
     // Put the document back to red so the user can try again
     if (claimedDocId) {
@@ -175,7 +176,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Retry failed' },
+      { error: err instanceof RetryMessage ? err.message : 'Could not retry the document. Please try again later.' },
       { status: 500 }
     )
   }

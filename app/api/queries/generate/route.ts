@@ -14,6 +14,7 @@ import { isWorkspaceId, workspaceEnabled } from '@/lib/workspace'
 const insightsQuery = 'Summarize the research purpose, specific objectives, main findings, supporting evidence and limitations of this document.'
 
 type Balance = { credits: number; total_queries: number }
+class ResearchMessage extends Error {}
 
 // Only change the balance we actually read. If another request won the race,
 // read its new values before retrying. Never replay an ambiguous network error.
@@ -201,7 +202,7 @@ async function generate(request: NextRequest, progress?: (message: string) => vo
         .select('document_id,query,result->summary,result->papers')
         .eq('user_id', user.id).eq('chat_id', chat_id).eq('status', 'completed')
         .order('created_at', { ascending: false }).limit(12)
-      if (error) throw new Error('Could not load earlier messages. Please retry.')
+      if (error) throw new ResearchMessage('Could not load earlier messages. Please retry.')
       history.push(...recentTurns(data || [], ids))
     }
     // Create query record (status: processing)
@@ -299,13 +300,13 @@ async function generate(request: NextRequest, progress?: (message: string) => vo
         .update({ status: 'error', credits_used: refundPending ? 1 : 0, error_message: message })
         .eq('id', queryRecord.id).eq('status', 'processing')
       if (error) console.error('Query status update failed', queryRecord.id, error)
-      console.error('Report failed', ragError)
-      throw new Error(message)
+      console.error('Report failed', queryRecord.id, ragError instanceof Error ? ragError.name : 'Unknown error')
+      throw new ResearchMessage(message)
     }
   } catch (error) {
-    console.error('Research generation error:', error)
+    console.error('Research generation failed', error instanceof Error ? error.name : 'Unknown error')
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
+      { error: error instanceof ResearchMessage ? error.message : 'Could not start research. Please try again.' },
       { status: 500 }
     )
   }

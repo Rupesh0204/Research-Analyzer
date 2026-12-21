@@ -222,14 +222,9 @@ export async function POST(request: NextRequest) {
       throw indexErr
     }
   } catch (err) {
-    console.error('Document upload error:', err)
+    console.error('Document upload failed', err instanceof Error ? err.name : 'Unknown error')
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : 'An unexpected error occurred during upload',
-      },
+      { error: 'Could not finish the upload. Check Documents for a retry option before uploading again.' },
       { status: 500 }
     )
   }

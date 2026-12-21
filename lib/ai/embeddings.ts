@@ -53,8 +53,8 @@ async function postToGemini(endpoint: string, body: unknown): Promise<any> {
 
     if (response.ok) return response.json()
 
-    const text = (await response.text()).slice(0, 300)
-    lastError = `Gemini embedding error (${response.status}) [${EMBEDDING_MODEL}]: ${text}`
+    // A provider error body can echo uploaded text or sensitive request details.
+    lastError = `Gemini embedding error (${response.status})`
     console.error(lastError)
 
     const retryable = response.status === 429 || response.status >= 500

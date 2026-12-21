@@ -1,0 +1,39 @@
+name: ResearchAI CI
+
+on:
+  push:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ResearchAI checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Public placeholders for prerendering. Tests use local fixtures.
+      NEXT_PUBLIC_SUPABASE_URL: https://researchai.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: offline-placeholder
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check tracked environment files
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vxF '.env.template'; then
+            echo "::error::Remove private environment files from Git."
+            exit 1
+          fi
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run application tests, SQL rehearsals, type checks, lint and production build
+        run: npm run verify

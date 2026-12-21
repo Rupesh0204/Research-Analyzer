@@ -83,10 +83,7 @@ async function extractFromPDF(buffer: Buffer): Promise<string> {
     if (err instanceof Error && err.message.includes('scanned')) {
       throw err
     }
-    throw new Error(
-      `Failed to parse PDF: ${err instanceof Error ? err.message : 'Unknown error'}. ` +
-      'Make sure the file is a valid, non-corrupted PDF.'
-    )
+    throw new Error('Could not parse the PDF. Check that the file is valid and opens without a password.')
   }
 }
 

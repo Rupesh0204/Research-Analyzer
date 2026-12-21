@@ -27,6 +27,8 @@ GitHub checks the code on pushes and pull requests. Vercel runs the same checks 
 
 ## When a check fails
 
+If **Install locked dependencies** fails with a `picomatch` version conflict, check the committed `package-lock.json`. The current tree uses 4.0.7 for `fdir` and `tinyglobby`, with 2.3.2 nested under `anymatch`, `micromatch` and `readdirp`. Verify changes in a fresh folder with `npm ci`, then `npm ls picomatch --all` and `npm run verify`. A dry run alone can miss dependency conflicts.
+
 Read the first failed command. Fix it on your branch and push again. Run `npm run verify` locally to reproduce code failures. Production-only configuration checks use Vercel's build environment. Check the named variables there and rebuild. Never paste secret values into GitHub logs or issues.
 
 The repository still uses Next.js 14.2.5. Plan a separate upgrade to a supported release and retest authentication, uploads and billing. A passing build does not certify framework security or external services.
